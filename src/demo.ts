@@ -217,7 +217,7 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
 
   const isMine = mineThisYear(ME.id, year, timeZone)
   const incomingThisYear: Record<string, number> = {}
-  const candidates = ownPagesWrittenThisYear(pages, ME.id, isMine)
+  const candidates = ownPagesWrittenThisYear(pages, ME, isMine)
     .toSorted((a, b) => b.linked - a.linked)
     .slice(0, LINK_CANDIDATES)
   for (const page of candidates) incomingThisYear[pageKey(page.project, page.id)] = Math.round(page.linked * (0.3 + rand.next() * 0.6))

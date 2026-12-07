@@ -163,7 +163,18 @@ describe("buildWrapped", () => {
       ["B", 7, 10],
       ["A", 2, 30],
     ])
-    expect(linkCandidates(pages, ME.id, 2026, TZ).map((entry) => entry.title)).toEqual(["A", "B"])
+    expect(linkCandidates(pages, ME, 2026, TZ).map((entry) => entry.title)).toEqual(["A", "B"])
+  })
+
+  it("自分のユーザーページは、読まれた・リンクされたページに入れない", () => {
+    const pages = [
+      page({ title: "example-user", views: 900, linked: 50, lines: [line("example-user", "2026-02-01T10:00:00")] }),
+      page({ title: "notes", views: 40, linked: 3, lines: [line("notes", "2026-02-01T10:00:00")] }),
+    ]
+    const data = buildWrapped(input(pages))
+    expect(data.mostViewed.map((entry) => entry.item.title)).toEqual(["notes"])
+    expect(data.mostLinked.map((entry) => entry.item.title)).toEqual(["notes"])
+    expect(linkCandidates(pages, ME, 2026, TZ).map((entry) => entry.title)).toEqual(["notes"])
   })
 
   it("一番長い行を、parser の HTML にして返す", () => {

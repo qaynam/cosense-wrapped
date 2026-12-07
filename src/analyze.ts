@@ -140,14 +140,17 @@ const scriptKind = (fileName: string): ScriptRef["kind"] | null => {
 
 /**
  * 「一番リンクされた」「一番読まれた」を競う自分のページ。自分が作り、その年に書いたページ。
+ * 自分のユーザーページは、中身ではなく自分を指して読まれ・リンクされるので除く。
  * 集める側も、リンクを数えるページを選ぶのに使う。
  */
 export const ownPagesWrittenThisYear = (
   pages: readonly SourcePage[],
-  meId: string,
+  me: { readonly id: string; readonly name: string },
   isMineThisYear: (line: SourceLine) => boolean,
 ): SourcePage[] =>
-  pages.filter((page) => page.creatorId === meId && page.lines.some(isMineThisYear))
+  pages.filter(
+    (page) => page.creatorId === me.id && titleKey(page.title) !== titleKey(me.name) && page.lines.some(isMineThisYear),
+  )
 
 export const mineThisYear =
   (meId: string, year: number, timeZone: string) =>
@@ -157,8 +160,13 @@ export const mineThisYear =
 /** 「一番リンクされた」のために、関連ページを Cosense に聞くページの数。 */
 export const LINK_CANDIDATES = 8
 
-export const linkCandidates = (pages: readonly SourcePage[], meId: string, year: number, timeZone: string): SourcePage[] =>
-  ownPagesWrittenThisYear(pages, meId, mineThisYear(meId, year, timeZone))
+export const linkCandidates = (
+  pages: readonly SourcePage[],
+  me: { readonly id: string; readonly name: string },
+  year: number,
+  timeZone: string,
+): SourcePage[] =>
+  ownPagesWrittenThisYear(pages, me, mineThisYear(me.id, year, timeZone))
     .toSorted((a, b) => b.linked - a.linked)
     .slice(0, LINK_CANDIDATES)
 
@@ -349,7 +357,7 @@ export const buildWrapped = (input: WrappedInput, options: { demo?: boolean; now
     if (run > 0 && (streak === null || run > streak.days)) streak = { days: run, start: index - run + 1 }
   }
 
-  const own = ownPagesWrittenThisYear(input.pages, me.id, isMine)
+  const own = ownPagesWrittenThisYear(input.pages, me, isMine)
   const mostLinked = own
     .map((page) => ({
       item: pageRef(origin, page),

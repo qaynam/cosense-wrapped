@@ -172,7 +172,7 @@ export const collect = async (options: CollectOptions): Promise<WrappedInput> =>
   if (skipped > 0) progress.log(`読めずに飛ばしたページ: ${skipped}`)
 
   const incomingThisYear: Record<string, number> = {}
-  const linkTargets = linkCandidates(pages, me.id, year, timeZone)
+  const linkTargets = linkCandidates(pages, me, year, timeZone)
   for (const [index, page] of linkTargets.entries()) {
     progress.update(`今年のリンクを数えています ${index + 1} / ${linkTargets.length}`)
     const key = pageKey(page.project, page.id)
