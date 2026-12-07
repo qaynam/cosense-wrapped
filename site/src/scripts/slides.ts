@@ -40,10 +40,16 @@ const initialOf = (name: string): string => esc([...name.trim()][0]?.toUpperCase
 const icon = (name: string, size: "s" | "m" | "l" = "m"): string =>
   `<span class="icon icon-${size}" aria-hidden="true">${initialOf(name)}</span>`
 
-const topicChip = (topic: Topic, scale: number): string =>
-  `<span class="chip chip-${topic.kind}" data-a="pop" style="--s:${scale.toFixed(2)}">${
-    topic.kind === "hashtag" ? `#${esc(topic.name)}` : `<span class="chip-br">[</span>${esc(topic.name)}<span class="chip-br">]</span>`
+/** ページのタイトルがそのまま話題になるので、長い名前は縮めて 1 行に収める。 */
+const TOPIC_CHARS = 22
+
+const topicChip = (topic: Topic, scale: number): string => {
+  const chars = [...topic.name]
+  const name = esc(chars.length > TOPIC_CHARS ? `${chars.slice(0, TOPIC_CHARS - 1).join("")}…` : topic.name)
+  return `<span class="chip chip-${topic.kind}" data-a="pop" style="--s:${scale.toFixed(2)}" title="${esc(topic.name)}">${
+    topic.kind === "hashtag" ? `#${name}` : `<span class="chip-br">[</span>${name}<span class="chip-br">]</span>`
   }<small>${num(topic.count)}</small></span>`
+}
 
 const chips = (topics: readonly Topic[], limit: number): string => {
   const shown = topics.slice(0, limit)
@@ -242,6 +248,10 @@ const hours = (d: WrappedData): Slide => {
   }
 }
 
+/** 見出しにするページ名や話題が長いときは、`.headline-long` で小さくする。 */
+const linkHeadline = (text: string, inner: string): string =>
+  `<h2 class="headline headline-link${[...text].length > 20 ? " headline-long" : ""}" data-a="rise">${inner}</h2>`
+
 const topics = (d: WrappedData): Slide | null => {
   const top = d.topics[0]
   if (top === undefined) return null
@@ -251,7 +261,7 @@ const topics = (d: WrappedData): Slide | null => {
     pin: true,
     html: `
       <p class="eyebrow" data-a="rise">いちばん書いたトピック</p>
-      <h2 class="headline headline-link" data-a="rise">${bracket(esc(top.kind === "hashtag" ? `#${top.name}` : top.name))}</h2>
+      ${linkHeadline(top.name, bracket(esc(top.kind === "hashtag" ? `#${top.name}` : top.name)))}
       <p class="lede" data-a="rise">今年の行に ${num(top.count)} 回 書いた</p>
       <div class="chips">${chips(d.topics.slice(1), 24)}</div>`,
   }
@@ -300,7 +310,7 @@ const viewed = (d: WrappedData): Slide | null => {
     pin: true,
     html: `
       <p class="eyebrow" data-a="rise">いちばん読まれた、あなたのページ</p>
-      <h2 class="headline headline-link" data-a="rise">${external(top.item, bracket(esc(top.item.title)))}</h2>
+      ${linkHeadline(top.item.title, external(top.item, bracket(esc(top.item.title))))}
       <p class="lede" data-a="rise">${counter(top.count)} 回 読まれた</p>
       <ol class="list" data-a="rise">${rest
         .slice(0, 4)
