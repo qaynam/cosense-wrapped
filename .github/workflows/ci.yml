@@ -12,11 +12,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -32,12 +32,14 @@ jobs:
   privacy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
+          # この job は pnpm を入れないので、package.json の packageManager からキャッシュを探させない。
+          package-manager-cache: false
       # 禁止語の一覧はリポジトリの secret COSENSE_WRAPPED_FORBIDDEN に置く (1 行に 1 語)。
       # 一覧が空でも、トークンの形は調べる。
       - name: 禁止語とトークンの形 (ファイル)
