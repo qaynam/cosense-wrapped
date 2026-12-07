@@ -1,0 +1,545 @@
+/**
+ * 集計 ({@link WrappedData}) から、スライドの HTML を組み立てる。
+ * 利用者のページから来た文字列は、すべて `esc` を通してから埋める。
+ * `data-a` の付いた要素は、main.ts がスクロールに合わせて順に動かす。
+ */
+import type { PageRef, Topic, WrappedData } from "../../../src/types"
+import { argmax, charsLikened, dayLabel, esc, momentLabel, num, partOfDay, weekdayName } from "./format"
+
+export type Theme = "ground" | "paper" | "blue" | "code" | "badge" | "lemon" | "ink"
+
+export interface Slide {
+  readonly id: string
+  readonly theme: Theme
+  readonly html: string
+  /**
+   * スクロールの間、画面に留めて 1 段ずつ見せるか。縦に長くなるスライドは、留めずに流す
+   * (スマホで下が切れるため)。
+   */
+  readonly pin: boolean
+}
+
+/**
+ * 数字や言葉を Cosense のリンクの記法 `[ … ]` で包む。編集中の行のように括弧と
+ * カーソルが見え、スクロールが進むと括弧が畳まれてリンクの見た目になる。
+ */
+const bracket = (inner: string, extra = ""): string =>
+  `<span class="br" data-a="bracket" ${extra}><span class="br-mark br-open" aria-hidden="true">[</span><span class="br-text">${inner}</span><span class="br-mark br-close" aria-hidden="true">]</span></span>`
+
+/** スクロールに合わせて 0 から数え上げる数字。 */
+const counter = (value: number): string => `<span data-count="${value}">${num(value)}</span>`
+
+const external = (ref: PageRef, inner: string, className = ""): string =>
+  `<a class="${className}" href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
+
+const projectLabel = (project: string): string => `<span class="project">/${esc(project)}</span>`
+
+const initialOf = (name: string): string => esc([...name.trim()][0]?.toUpperCase() ?? "?")
+
+/** Cosense の `[name.icon]` のような丸いアイコン。 */
+const icon = (name: string, size: "s" | "m" | "l" = "m"): string =>
+  `<span class="icon icon-${size}" aria-hidden="true">${initialOf(name)}</span>`
+
+const topicChip = (topic: Topic, scale: number): string =>
+  `<span class="chip chip-${topic.kind}" data-a="pop" style="--s:${scale.toFixed(2)}">${
+    topic.kind === "hashtag" ? `#${esc(topic.name)}` : `<span class="chip-br">[</span>${esc(topic.name)}<span class="chip-br">]</span>`
+  }<small>${num(topic.count)}</small></span>`
+
+const chips = (topics: readonly Topic[], limit: number): string => {
+  const shown = topics.slice(0, limit)
+  const most = shown[0]?.count ?? 1
+  return shown.map((topic) => topicChip(topic, 0.85 + (topic.count / most) * 1.15)).join("")
+}
+
+const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+const dayIndex = (year: number, month: number, day: number): number =>
+  Math.round((Date.UTC(year, month, day) - Date.UTC(year, 0, 1)) / 86_400_000)
+
+/** 0〜4 の濃さ。書いた日の文字数の四分位で決める。 */
+const levels = (byDay: readonly number[]): ((chars: number) => number) => {
+  const written = byDay.filter((chars) => chars > 0).toSorted((a, b) => a - b)
+  const at = (q: number): number => written[Math.min(written.length - 1, Math.floor(q * written.length))] ?? 0
+  const [q1, q2, q3] = [at(0.25), at(0.5), at(0.75)]
+  return (chars) => (chars <= 0 ? 0 : chars <= q1 ? 1 : chars <= q2 ? 2 : chars <= q3 ? 3 : 4)
+}
+
+/** 最初のスライドで、ページのタイルを散らす位置 (左 %, 上 %, 傾き deg)。真ん中の文字にはかからない。 */
+const TILE_SPOTS: readonly (readonly [number, number, number])[] = [
+  [3, 5, -6],
+  [24, 2, 4],
+  [68, 3, -3],
+  [85, 11, 6],
+  [1, 33, 3],
+  [87, 37, -5],
+  [5, 63, -4],
+  [83, 65, 4],
+  [14, 84, 5],
+  [37, 89, -2],
+  [59, 87, 3],
+  [77, 85, -6],
+  [45, 1, 2],
+  [-4, 88, -8],
+  [93, 88, 7],
+  [97, 58, -3],
+]
+
+const intro = (d: WrappedData): Slide => {
+  const titles = [...d.topPages.map((entry) => entry.item), ...d.newPages].map((ref) => ref.title)
+  const tiles = [...new Set(titles)]
+    .slice(0, TILE_SPOTS.length)
+    .map((title, index) => {
+      const [x, y, r] = TILE_SPOTS[index]!
+      return `<span class="float-tile" style="--x:${x}%;--y:${y}%;--r:${r}deg"><b>${esc(title)}</b><i></i><i></i></span>`
+    })
+    .join("")
+  return {
+    id: "intro",
+    theme: "ground",
+    pin: false,
+    html: `
+      <div class="float-field" aria-hidden="true">${tiles}</div>
+      <div class="intro">
+        <p class="intro-who">${icon(d.user.name, "l")}<span>${esc(d.user.displayName)}</span></p>
+        <h1 class="intro-year"><span class="intro-br">[</span>${d.year}<span class="intro-br">]</span></h1>
+        <p class="intro-lede">1 年ぶんの Cosense を、1 枚ずつ。</p>
+        <p class="scroll-hint">スクロールで進む <span aria-hidden="true">↓</span></p>
+      </div>`,
+  }
+}
+
+const characters = (d: WrappedData): Slide => ({
+  id: "chars",
+  theme: "blue",
+  pin: true,
+  html: `
+    <p class="eyebrow" data-a="rise">${d.year} 年にあなたが書いた文字</p>
+    <p class="mega">${bracket(counter(d.totals.chars))}</p>
+    <p class="lede" data-a="rise">${esc(charsLikened(d.totals.chars))}</p>
+    <ul class="stat-row">
+      <li data-a="rise"><b>${counter(d.totals.lines)}</b> 行</li>
+      <li data-a="rise"><b>${counter(d.totals.pages)}</b> ページ</li>
+      <li data-a="rise"><b>${counter(d.totals.projects)}</b> プロジェクト<small> / 入っているのは ${num(d.totals.projectsJoined)}</small></li>
+    </ul>`,
+})
+
+const pages = (d: WrappedData): Slide => ({
+  id: "pages",
+  theme: "ground",
+  pin: false,
+  html: `
+    <h2 class="headline" data-a="rise">${bracket(`${counter(d.totals.pages)} ページ`)}に書いて、${
+      d.totals.pagesCreated > 0 ? `${bracket(`${counter(d.totals.pagesCreated)} ページ`)}を新しく作った` : "ページを育てた"
+    }</h2>
+    <p class="note" data-a="rise">書いた文字の多いページ</p>
+    <ol class="tiles">${d.topPages
+      .slice(0, 8)
+      .map(
+        (entry, index) => `
+        <li class="tile" data-a="tile" style="--i:${index}">
+          ${external(
+            entry.item,
+            `<span class="tile-title">${esc(entry.item.title)}</span>
+             <span class="tile-meta">${projectLabel(entry.item.project)}</span>
+             <span class="tile-count">${num(entry.count)}<small> 文字</small></span>`,
+            "tile-link",
+          )}
+        </li>`,
+      )
+      .join("")}</ol>`,
+})
+
+const calendar = (d: WrappedData): Slide => {
+  const level = levels(d.byDay)
+  const topIndex = argmax(d.byDay)
+  const rows = Array.from({ length: 12 }, (_, month) => {
+    const cells = Array.from({ length: daysInMonth(d.year, month) }, (_, day) => {
+      const index = dayIndex(d.year, month, day + 1)
+      const chars = d.byDay[index] ?? 0
+      const top = index === topIndex ? " cell-top" : ""
+      return `<i class="cell l${level(chars)}${top}" title="${month + 1}/${day + 1} ${num(chars)} 文字"></i>`
+    }).join("")
+    return `<div class="cal-row"><span class="cal-month">${month + 1}</span><div class="cal-cells" data-a="cells">${cells}</div></div>`
+  }).join("")
+  return {
+    id: "calendar",
+    theme: "code",
+    pin: true,
+    html: `
+      <h2 class="headline" data-a="rise">書いた日は ${bracket(`${counter(d.totals.activeDays)} 日`)}</h2>
+      <div class="calendar" role="img" aria-label="日ごとに書いた文字の量">${rows}</div>
+      <ul class="stat-row">
+        ${d.topDay ? `<li data-a="rise"><small>一番書いた日</small><b>${esc(dayLabel(d.topDay.date))}</b> ${num(d.topDay.chars)} 文字</li>` : ""}
+        ${
+          d.longestStreak && d.longestStreak.days > 1
+            ? `<li data-a="rise"><small>続けて書いた最長</small><b>${num(d.longestStreak.days)} 日</b> ${esc(dayLabel(d.longestStreak.start))}〜${esc(dayLabel(d.longestStreak.end))}</li>`
+            : ""
+        }
+      </ul>`,
+  }
+}
+
+const bars = (values: readonly number[], labels: readonly string[], highlight: number): string => {
+  const most = Math.max(1, ...values)
+  return values
+    .map(
+      (value, index) =>
+        `<li class="${index === highlight ? "bar bar-top" : "bar"}"><span class="bar-fill" data-a="grow-y" style="--h:${((value / most) * 100).toFixed(1)}%"></span><span class="bar-label">${esc(labels[index] ?? "")}</span></li>`,
+    )
+    .join("")
+}
+
+const rhythm = (d: WrappedData): Slide => {
+  const month = argmax(d.byMonth)
+  const weekday = argmax(d.byWeekday)
+  return {
+    id: "rhythm",
+    theme: "badge",
+    pin: true,
+    html: `
+      <h2 class="headline" data-a="rise">${bracket(`${month + 1} 月`)}にいちばん書いて、<br>曜日なら${bracket(`${weekdayName(weekday)}曜`)}</h2>
+      <div class="charts">
+        <figure><ol class="bars bars-12">${bars(d.byMonth, Array.from({ length: 12 }, (_, i) => String(i + 1)), month)}</ol><figcaption>月ごと</figcaption></figure>
+        <figure><ol class="bars bars-7">${bars(d.byWeekday, ["日", "月", "火", "水", "木", "金", "土"], weekday)}</ol><figcaption>曜日ごと</figcaption></figure>
+      </div>`,
+  }
+}
+
+const clock = (byHour: readonly number[], top: number): string => {
+  const most = Math.max(1, ...byHour)
+  const spokes = byHour
+    .map((value, hour) => {
+      const angle = ((hour + 0.5) / 24) * Math.PI * 2 - Math.PI / 2
+      const inner = 70
+      const outer = inner + 4 + (value / most) * 96
+      const [x1, y1, x2, y2] = [Math.cos(angle) * inner, Math.sin(angle) * inner, Math.cos(angle) * outer, Math.sin(angle) * outer]
+      return `<line class="${hour === top ? "spoke spoke-top" : "spoke"}" data-a="draw" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`
+    })
+    .join("")
+  const marks = [0, 6, 12, 18]
+    .map((hour) => {
+      const angle = (hour / 24) * Math.PI * 2 - Math.PI / 2
+      return `<text x="${(Math.cos(angle) * 52).toFixed(1)}" y="${(Math.sin(angle) * 52 + 5).toFixed(1)}">${hour}</text>`
+    })
+    .join("")
+  return `<svg class="clock" viewBox="-180 -180 360 360" role="img" aria-label="時刻ごとに書いた文字の量"><circle r="66"/>${marks}${spokes}</svg>`
+}
+
+const hours = (d: WrappedData): Slide => {
+  const hour = argmax(d.byHour)
+  return {
+    id: "hours",
+    theme: "ink",
+    pin: true,
+    html: `
+      <div class="split">
+        <div>
+          <p class="eyebrow" data-a="rise">いちばん書いた時間</p>
+          <h2 class="headline" data-a="rise">${bracket(`${hour} 時台`)}</h2>
+          <p class="lede" data-a="rise">${partOfDay(hour)}に書く人。</p>
+        </div>
+        ${clock(d.byHour, hour)}
+      </div>`,
+  }
+}
+
+const topics = (d: WrappedData): Slide | null => {
+  const top = d.topics[0]
+  if (top === undefined) return null
+  return {
+    id: "topics",
+    theme: "paper",
+    pin: true,
+    html: `
+      <p class="eyebrow" data-a="rise">いちばん書いたトピック</p>
+      <h2 class="headline headline-link" data-a="rise">${bracket(esc(top.kind === "hashtag" ? `#${top.name}` : top.name))}</h2>
+      <p class="lede" data-a="rise">今年の行に ${num(top.count)} 回 書いた</p>
+      <div class="chips">${chips(d.topics.slice(1), 24)}</div>`,
+  }
+}
+
+const linked = (d: WrappedData): Slide | null => {
+  const top = d.mostLinked[0]
+  if (top === undefined) return null
+  const thisYear = top.count > 0
+  const shown = Math.min(thisYear ? top.count : top.linkedTotal, 14)
+  const satellites = Array.from({ length: shown }, (_, index) => {
+    const angle = (index / shown) * Math.PI * 2 - Math.PI / 2
+    const radius = index % 2 === 0 ? 150 : 118
+    const [x, y] = [Math.cos(angle) * radius, Math.sin(angle) * radius * 0.78]
+    return `<line class="edge" data-a="draw" x1="0" y1="0" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/><rect class="node" data-a="pop" x="${(x - 14).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="28" height="20" rx="3"/>`
+  }).join("")
+  return {
+    id: "linked",
+    theme: "blue",
+    pin: true,
+    html: `
+      <p class="eyebrow" data-a="rise">いちばん関連付けられた、あなたのページ</p>
+      <div class="graph">
+        <svg viewBox="-200 -150 400 300" aria-hidden="true">${satellites}</svg>
+        ${external(top.item, `<span class="graph-title">${esc(top.item.title)}</span>${projectLabel(top.item.project)}`, "graph-center")}
+      </div>
+      <p class="lede" data-a="rise">${
+        thisYear
+          ? `今年 ${bracket(`${counter(top.count)} ページ`)}からリンクされた`
+          : `${bracket(`${counter(top.linkedTotal)} ページ`)}からリンクされている`
+      }</p>
+      <p class="note" data-a="rise">${
+        thisYear
+          ? `今年書き換えられたページからのリンクを数えた。いまは全部で ${num(top.linkedTotal)} ページからリンクされている。`
+          : "今年書き換えられたページからのリンクは数えられなかったので、いまのリンクの数で並べた。"
+      }</p>`,
+  }
+}
+
+const viewed = (d: WrappedData): Slide | null => {
+  const [top, ...rest] = d.mostViewed
+  if (top === undefined) return null
+  return {
+    id: "viewed",
+    theme: "lemon",
+    pin: true,
+    html: `
+      <p class="eyebrow" data-a="rise">いちばん読まれた、あなたのページ</p>
+      <h2 class="headline headline-link" data-a="rise">${external(top.item, bracket(esc(top.item.title)))}</h2>
+      <p class="lede" data-a="rise">${counter(top.count)} 回 読まれた</p>
+      <ol class="list" data-a="rise">${rest
+        .slice(0, 4)
+        .map((entry) => `<li>${external(entry.item, esc(entry.item.title))}<span>${num(entry.count)} 回</span></li>`)
+        .join("")}</ol>
+      <p class="note" data-a="rise">今年書いた自分のページの、閲覧数 (ページができてからの全員の合計)。あなたが何回見たかは Cosense に残らないので、こちらで代えた。</p>`,
+  }
+}
+
+const AUTHOR_COLORS = ["var(--link)", "var(--badge-ink)", "var(--mint)", "var(--lemon-deep)", "var(--code)", "var(--rose)"]
+
+const discussions = (d: WrappedData): Slide | null => {
+  const top = d.discussions.pages[0]
+  if (top === undefined) return null
+  const people = Math.min(top.people, AUTHOR_COLORS.length)
+  const sampleLines = Array.from({ length: Math.max(people * 2, 5) }, (_, index) => {
+    const color = AUTHOR_COLORS[index % people]
+    const width = 38 + ((index * 37) % 52)
+    return `<li style="--author:${color};--w:${width}%;--indent:${index % 3 === 2 ? 1 : 0}" data-a="line"><i></i></li>`
+  }).join("")
+  return {
+    id: "discussions",
+    theme: "ground",
+    pin: false,
+    html: `
+      <h2 class="headline" data-a="rise">${bracket(`${counter(d.discussions.count)} ページ`)}の議論に加わった</h2>
+      <p class="note" data-a="rise">ほかの人が作ったページに、今年あなたが行を書いたもの。行の左の色は書いた人。</p>
+      <div class="discuss">
+        <article class="card" data-a="rise">
+          ${external(top.item, `<h3 class="card-title">${esc(top.item.title)}</h3>`)}
+          <p class="card-sub">${projectLabel(top.item.project)} · ${num(top.people)} 人で書いた</p>
+          <ul class="telomere">${sampleLines}</ul>
+        </article>
+        <div>
+          <ol class="list">${d.discussions.pages
+            .slice(1, 6)
+            .map((entry) => `<li data-a="rise">${external(entry.item, esc(entry.item.title))}<span>${num(entry.people)} 人</span></li>`)
+            .join("")}</ol>
+          ${d.discussions.topics.length > 0 ? `<p class="eyebrow" data-a="rise">多かった話題</p><div class="chips chips-small">${chips(d.discussions.topics, 10)}</div>` : ""}
+        </div>
+      </div>`,
+  }
+}
+
+const scripts = (d: WrappedData): Slide => {
+  const { made, used } = d.userScripts
+  const madeLines =
+    made.length === 0
+      ? `<li class="code-comment">// 今年はスクリプトを書かなかった</li>`
+      : made
+          .map(
+            (entry) =>
+              `<li data-a="type">${external(entry, `<span class="code-kw">${entry.kind === "css" ? "@import" : "export"}</span> <span class="code-str">"${esc(entry.project)}/${esc(entry.title)}/${esc(entry.fileName)}"</span>`)} <span class="code-comment">// ${num(entry.lines)} 行</span></li>`,
+          )
+          .join("")
+  const usedLines =
+    used.length === 0
+      ? `<li class="code-comment">// ユーザーページから読み込んでいるスクリプトは無かった</li>`
+      : used
+          .map(
+            (entry) =>
+              `<li data-a="type"><span class="code-kw">import</span> ${external(entry, `<span class="code-str">"/api/code/${esc(entry.project)}/${esc(entry.title)}/…"</span>`)}</li>`,
+          )
+          .join("")
+  return {
+    id: "scripts",
+    theme: "ink",
+    pin: false,
+    html: `
+      <h2 class="headline" data-a="rise">${made.length > 0 ? `${bracket(`${counter(made.length)} 個`)}のスクリプトを書いた` : "スクリプト"}</h2>
+      <div class="codes">
+        <figure class="codeblock" data-a="rise"><figcaption>code:made.js</figcaption><ol>${madeLines}</ol></figure>
+        <figure class="codeblock" data-a="rise"><figcaption>code:script.js <small>自分のユーザーページ</small></figcaption><ol>${usedLines}</ol></figure>
+      </div>
+      <p class="note" data-a="rise">今年あなたが書いた <code>code:*.js</code> と <code>code:*.css</code>。下は、各プロジェクトの自分のページの <code>script.js</code> が読み込んでいるもの (いま有効かは分からない)。</p>`,
+  }
+}
+
+const projects = (d: WrappedData): Slide | null => {
+  if (d.projects.length === 0) return null
+  const most = Math.max(1, ...d.projects.map((entry) => entry.count))
+  return {
+    id: "projects",
+    theme: "paper",
+    pin: false,
+    html: `
+      <h2 class="headline" data-a="rise">いちばん書いたプロジェクトは ${bracket(`/${esc(d.projects[0]!.item)}`)}</h2>
+      <ol class="hbars">${d.projects
+        .slice(0, 8)
+        .map(
+          (entry) =>
+            `<li data-a="rise"><span class="hbar-name">/${esc(entry.item)}</span><span class="hbar"><span class="hbar-fill" data-a="grow-x" style="--w:${((entry.count / most) * 100).toFixed(1)}%"></span></span><span class="hbar-count">${num(entry.count)} 文字 · ${num(entry.pages)} ページ</span></li>`,
+        )
+        .join("")}</ol>`,
+  }
+}
+
+const notation = (d: WrappedData): Slide => {
+  const n = d.notation
+  const rows: [string, number, string][] = [
+    [`<span class="n-link">[リンク]</span>`, n.links, "ページへのリンク"],
+    [`<span class="n-link">#タグ</span>`, n.hashtags, "タグ"],
+    [`<span class="n-link">[/project/page]</span>`, n.projectLinks, "ほかのプロジェクトへ"],
+    [`<span class="n-ext">[https://…]</span>`, n.externalLinks, "外へのリンク"],
+    [`${icon(d.user.name, "s")}`, n.icons, "アイコン"],
+    [`<span class="n-img"></span>`, n.images, "画像"],
+    [`<strong>[* 太字]</strong>`, n.bold, "太字"],
+    [`<code class="n-code">\`code\`</code>`, n.inlineCode, "コード"],
+    [`<span class="n-block">code:</span>`, n.codeLines, "コードブロックの行"],
+    [`<span class="n-block">table:</span>`, n.tableLines, "表の行"],
+    [`<span class="n-quote">&gt; 引用</span>`, n.quotes, "引用"],
+    [`<span class="n-math">[$ 数式]</span>`, n.formulas, "数式"],
+  ]
+  const shown = rows.filter(([, count]) => count > 0)
+  const indentMost = Math.max(1, ...n.indents)
+  const deepest = n.indents.findLastIndex((count) => count > 0)
+  const indents = n.indents
+    .slice(0, Math.max(1, deepest + 1))
+    .map(
+      (count, depth) =>
+        `<li style="--indent:${depth}" data-a="rise"><span class="dot"></span><span class="hbar"><span class="hbar-fill" data-a="grow-x" style="--w:${((count / indentMost) * 100).toFixed(1)}%"></span></span><span class="hbar-count">${num(count)}</span></li>`,
+    )
+    .join("")
+  return {
+    id: "notation",
+    theme: "badge",
+    pin: false,
+    html: `
+      <h2 class="headline" data-a="rise">記法の内訳</h2>
+      <div class="notation">
+        <article class="card">
+          <h3 class="card-title">よく使った記法</h3>
+          <ul class="n-rows">${shown
+            .map(([sample, count, label]) => `<li data-a="rise"><span class="n-sample">${sample}</span><span class="n-label">${label}</span><b>${num(count)}</b></li>`)
+            .join("")}</ul>
+        </article>
+        <article class="card">
+          <h3 class="card-title">字下げの深さ</h3>
+          <ul class="indents">${indents}</ul>
+        </article>
+      </div>`,
+  }
+}
+
+const lines = (d: WrappedData): Slide | null => {
+  const entries = [
+    ["今年さいしょの一行", d.firstLine],
+    ["いちばん長い一行", d.longestLine],
+    ["今年さいごの一行", d.lastLine],
+  ] as const
+  const cards = entries
+    .filter(([, line]) => line !== null)
+    .map(
+      ([label, line]) => `
+      <article class="card line-card" data-a="rise">
+        <p class="card-sub">${label} · ${esc(momentLabel(line!.at, d.timeZone))} · ${num(line!.chars)} 文字</p>
+        <div class="rendered">${line!.html}</div>
+        <p class="card-sub">${external(line!.page, esc(line!.page.title))} ${projectLabel(line!.page.project)}</p>
+      </article>`,
+    )
+  if (cards.length === 0) return null
+  return {
+    id: "lines",
+    theme: "ground",
+    pin: false,
+    html: `<h2 class="headline" data-a="rise">書いた一行たち</h2><div class="line-cards">${cards.join("")}</div>`,
+  }
+}
+
+const people = (d: WrappedData): Slide | null => {
+  if (d.coauthors.length === 0) return null
+  return {
+    id: "people",
+    theme: "lemon",
+    pin: true,
+    html: `
+      <h2 class="headline" data-a="rise">${bracket(`${counter(d.totals.coauthors)} 人`)}と同じページに書いた</h2>
+      <ol class="people">${d.coauthors
+        .map((entry) => `<li data-a="pop">${icon(entry.item, "l")}<b>${esc(entry.item)}</b><small>${num(entry.count)} ページ</small></li>`)
+        .join("")}</ol>`,
+  }
+}
+
+const summary = (d: WrappedData): Slide => {
+  const month = argmax(d.byMonth)
+  const hour = argmax(d.byHour)
+  const topic = d.topics[0]
+  const line = (indent: number, html: string): string => `<li style="--indent:${indent}" data-a="line">${html}</li>`
+  const link = (text: string): string => `<span class="n-link">${esc(text)}</span>`
+  return {
+    id: "summary",
+    theme: "blue",
+    pin: false,
+    html: `
+      <article class="card summary" data-a="rise">
+        <h3 class="card-title">${esc(d.user.displayName)} の ${d.year} 年</h3>
+        <ul class="summary-lines">
+          ${line(0, `${icon(d.user.name, "s")} ${link(`${num(d.totals.chars)} 文字`)} を書いた`)}
+          ${line(1, `${num(d.totals.pages)} ページ、${num(d.totals.projects)} プロジェクト`)}
+          ${line(1, `書いた日は ${num(d.totals.activeDays)} 日${d.longestStreak && d.longestStreak.days > 1 ? `、最長 ${num(d.longestStreak.days)} 日つづけて` : ""}`)}
+          ${month >= 0 ? line(0, `いちばん書いたのは ${link(`${month + 1}月`)} の ${link(`${hour}時台`)}`) : ""}
+          ${topic ? line(0, `よく書いたのは ${link(topic.kind === "hashtag" ? `#${topic.name}` : topic.name)}`) : ""}
+          ${d.mostLinked[0] ? line(0, `つながりの中心は ${link(d.mostLinked[0].item.title)}`) : ""}
+          ${d.discussions.count > 0 ? line(0, `${num(d.discussions.count)} ページの議論に加わった`) : ""}
+          ${d.userScripts.made.length > 0 ? line(0, `${num(d.userScripts.made.length)} 個のスクリプトを書いた`) : ""}
+        </ul>
+      </article>
+      <p class="outro" data-a="rise"><a href="./about/">数字の出し方</a><a href="#top" data-top>もう一度見る</a></p>`,
+  }
+}
+
+export const buildSlides = (d: WrappedData): Slide[] =>
+  [
+    intro(d),
+    characters(d),
+    pages(d),
+    calendar(d),
+    rhythm(d),
+    hours(d),
+    topics(d),
+    linked(d),
+    viewed(d),
+    discussions(d),
+    scripts(d),
+    projects(d),
+    notation(d),
+    lines(d),
+    people(d),
+    summary(d),
+  ].filter((slide): slide is Slide => slide !== null)
+
+/** 何も書かなかった年。 */
+export const emptySlides = (d: WrappedData): Slide[] => [
+  intro(d),
+  {
+    id: "empty",
+    theme: "paper",
+    pin: false,
+    html: `<h2 class="headline">${d.year} 年に書いた行は見つからなかった</h2>
+      <p class="lede">別の年を渡すか、<code>--projects</code> を外してもう一度動かしてみてください。</p>`,
+  },
+]

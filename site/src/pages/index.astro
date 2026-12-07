@@ -1,0 +1,18 @@
+---
+import Base from "../layouts/Base.astro"
+import "@cosense-toolbox/style"
+import "../styles/wrapped.css"
+---
+
+<Base title="cosense-wrapped">
+  <!-- CLI が書き出したフォルダでは、集計がこの data.js に入っている -->
+  <script is:inline slot="head" src="./data.js"></script>
+  <a id="top"></a>
+  <nav class="progress" data-progress aria-hidden="true"></nav>
+  <p class="demo-badge" data-demo hidden>デモ: 作り物のデータ</p>
+  <button class="music" type="button" data-music aria-pressed="false" hidden>♪ 曲</button>
+  <main data-slides></main>
+  <script>
+    import "../scripts/main"
+  </script>
+</Base>

@@ -1,0 +1,18 @@
+---
+import "@cosense-toolbox/style"
+import "../styles/doc.css"
+
+import Base from "./Base.astro"
+
+interface Props {
+  frontmatter?: { title?: string }
+}
+const title = Astro.props.frontmatter?.title ?? "cosense-wrapped"
+---
+
+<Base title={`${title} — cosense-wrapped`}>
+  <main class="doc">
+    <p class="doc-back"><a href="../">ふりかえりに戻る</a></p>
+    <slot />
+  </main>
+</Base>
