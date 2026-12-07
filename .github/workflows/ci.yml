@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          COSENSE_WRAPPED_SKIP_BUILD: "1"
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: demo を書き出せる
+        run: node dist/cli.mjs --demo --no-serve --cache-dir "$RUNNER_TEMP/wrapped-cache"
+
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # 禁止語の一覧はリポジトリの secret COSENSE_WRAPPED_FORBIDDEN に置く (1 行に 1 語)。
+      # 一覧が空でも、トークンの形は調べる。
+      - name: 禁止語とトークンの形 (ファイル)
+        run: node scripts/check-forbidden.mjs
+        env:
+          COSENSE_WRAPPED_FORBIDDEN: ${{ secrets.COSENSE_WRAPPED_FORBIDDEN }}
+      - name: 禁止語とトークンの形 (コミットのメッセージと作者)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+            git cat-file -e "${{ github.event.before }}" 2>/dev/null || range="${{ github.sha }}"
+          fi
+          node scripts/check-forbidden.mjs --commits "$range"
+        env:
+          COSENSE_WRAPPED_FORBIDDEN: ${{ secrets.COSENSE_WRAPPED_FORBIDDEN }}
+      - name: gitleaks
+        run: |
+          version=8.30.1
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --config .gitleaks.toml .
