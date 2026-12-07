@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.astro/
+*.tmp
+
+# 実データの集計・キャッシュ・書き出したページは、リポジトリに入れない。
+# 既定の置き場所はリポジトリの外 (~/.cache/cosense-wrapped/) だが、--out / --cache-dir で中を指したときのため。
+.cache/
+cache/
+out/
+site/public/data.js
+wrapped-*/
+*.local.*
+.env
+.env.*

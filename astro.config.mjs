@@ -1,0 +1,12 @@
+import cosense from "@cosense-toolbox/astro"
+import { defineConfig } from "astro/config"
+
+export default defineConfig({
+  srcDir: "./site/src",
+  publicDir: "./site/public",
+  outDir: "./dist/site",
+  // CLI が出力先へ写して配るので、どのページも index.html の形で出す
+  build: { format: "directory" },
+  integrations: [cosense({ assets: false, lint: { unresolvedLinks: "warning" } })],
+  devToolbar: { enabled: false },
+})
