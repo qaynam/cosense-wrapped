@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest"
+
+import { buildWrapped, charsOf, linkCandidates } from "../src/analyze.js"
+import { demoInput } from "../src/demo.js"
+import type { SourceLine, SourcePage, WrappedInput } from "../src/types.js"
+
+const ME = { id: "me-0001", name: "example-user", displayName: "Example" }
+const OTHER = "other-0002"
+const TZ = "Asia/Tokyo"
+
+/** 東京の時刻を Unix 秒にする。 */
+const tokyo = (iso: string): number => Date.parse(`${iso}+09:00`) / 1000
+
+let lineNumber = 0
+const line = (text: string, at: string, userId = ME.id): SourceLine => ({
+  id: String(lineNumber++).padStart(24, "0"),
+  text,
+  updated: tokyo(at),
+  userId,
+})
+
+const page = (fields: Partial<SourcePage> & Pick<SourcePage, "title" | "lines">): SourcePage => ({
+  project: "sample-project",
+  id: `page-${fields.title}`,
+  created: fields.lines[0]!.updated,
+  updated: Math.max(...fields.lines.map((entry) => entry.updated)),
+  views: 0,
+  linked: 0,
+  creatorId: ME.id,
+  ...fields,
+})
+
+const input = (pages: SourcePage[], extra: Partial<WrappedInput> = {}): WrappedInput => ({
+  year: 2026,
+  timeZone: TZ,
+  origin: "https://scrapbox.io",
+  me: ME,
+  projects: ["sample-project"],
+  pages,
+  incomingThisYear: {},
+  userPages: [],
+  userNames: {},
+  ...extra,
+})
+
+describe("charsOf", () => {
+  it("字下げを数えず、絵文字も 1 文字と数える", () => {
+    expect(charsOf("  \tあいう")).toBe(3)
+    expect(charsOf("🍙ok")).toBe(3)
+  })
+})
+
+describe("buildWrapped", () => {
+  it("その年に自分が書いた行だけを数える", () => {
+    const data = buildWrapped(
+      input([
+        page({
+          title: "メモ",
+          lines: [
+            line("メモ", "2026-03-01T10:00:00"),
+            line("今年の行 [リンク]", "2026-03-01T10:05:00"),
+            line("去年の行", "2025-12-31T23:59:00"),
+            line("ほかの人の行", "2026-03-02T09:00:00", OTHER),
+          ],
+        }),
+      ]),
+    )
+    expect(data.totals.chars).toBe(2 + 10)
+    expect(data.totals.lines).toBe(2)
+    expect(data.byMonth[2]).toBe(12)
+    expect(data.topics).toEqual([{ name: "リンク", kind: "link", count: 1 }])
+    expect(data.totals.coauthors).toBe(1)
+  })
+
+  it("年の境目は指定したタイムゾーンで決める", () => {
+    // 東京の 1 月 1 日 0 時 30 分は、UTC ではまだ前の年
+    const data = buildWrapped(input([page({ title: "元日", lines: [line("元日", "2026-01-01T00:30:00")] })]))
+    expect(data.totals.lines).toBe(1)
+    expect(data.byDay[0]).toBe(2)
+    expect(data.byHour[0]).toBe(2)
+    expect(data.topDay).toEqual({ date: "2026-01-01", chars: 2 })
+  })
+
+  it("一番長く続けて書いた日数を数える", () => {
+    const data = buildWrapped(
+      input([
+        page({
+          title: "日記",
+          lines: [
+            line("日記", "2026-05-01T08:00:00"),
+            line("a", "2026-05-02T08:00:00"),
+            line("b", "2026-05-03T08:00:00"),
+            line("c", "2026-05-10T08:00:00"),
+          ],
+        }),
+      ]),
+    )
+    expect(data.longestStreak).toEqual({ days: 3, start: "2026-05-01", end: "2026-05-03" })
+    expect(data.totals.activeDays).toBe(4)
+  })
+
+  it("ほかの人が作ったページに書いたら、議論に加わったページとして数え、そのページの話題を集める", () => {
+    const data = buildWrapped(
+      input([
+        page({
+          title: "相談",
+          creatorId: OTHER,
+          lines: [
+            line("相談", "2026-04-01T10:00:00", OTHER),
+            line("[設計] どうしよう #要相談", "2026-04-01T10:00:00", OTHER),
+            line("[設計] はこうしたい", "2026-04-02T10:00:00"),
+          ],
+        }),
+      ]),
+    )
+    expect(data.discussions.count).toBe(1)
+    expect(data.discussions.pages[0]).toMatchObject({ item: { title: "相談" }, people: 2, count: 1 })
+    expect(data.discussions.topics.map((topic) => topic.name)).toEqual(["設計", "要相談"])
+  })
+
+  it("自分が書いた code:script.js と、ユーザーページが読み込むスクリプトを見つける", () => {
+    const data = buildWrapped(
+      input(
+        [
+          page({
+            title: "道具",
+            lines: [
+              line("道具", "2026-06-01T10:00:00"),
+              line("code:script.js", "2026-06-01T10:00:00"),
+              line(" console.log(1)", "2026-06-01T10:00:00"),
+              line(" console.log(2)", "2026-06-01T10:00:00"),
+            ],
+          }),
+        ],
+        {
+          userPages: [
+            {
+              project: "sample-project",
+              text: 'example-user\ncode:script.js\n import "/api/code/shared-tools/%E9%81%93%E5%85%B7/script.js"',
+            },
+          ],
+        },
+      ),
+    )
+    expect(data.userScripts.made).toEqual([
+      expect.objectContaining({ title: "道具", fileName: "script.js", kind: "script", lines: 3 }),
+    ])
+    expect(data.userScripts.used).toEqual([
+      { project: "shared-tools", title: "道具", url: "https://scrapbox.io/shared-tools/%E9%81%93%E5%85%B7" },
+    ])
+    expect(data.notation.codeLines).toBe(2)
+  })
+
+  it("今年のリンクの数で、一番関連付けられたページを決める", () => {
+    const pages = [
+      page({ title: "A", linked: 30, lines: [line("A", "2026-02-01T10:00:00")] }),
+      page({ title: "B", linked: 10, lines: [line("B", "2026-02-01T10:00:00")] }),
+    ]
+    const data = buildWrapped(
+      input(pages, { incomingThisYear: { "sample-project/page-A": 2, "sample-project/page-B": 7 } }),
+    )
+    expect(data.mostLinked.map((entry) => [entry.item.title, entry.count, entry.linkedTotal])).toEqual([
+      ["B", 7, 10],
+      ["A", 2, 30],
+    ])
+    expect(linkCandidates(pages, ME.id, 2026, TZ).map((entry) => entry.title)).toEqual(["A", "B"])
+  })
+
+  it("一番長い行を、parser の HTML にして返す", () => {
+    const data = buildWrapped(
+      input([page({ title: "長い", lines: [line("長い", "2026-07-01T10:00:00"), line("[* 太字] と [リンク]", "2026-07-01T10:00:00")] })]),
+    )
+    expect(data.longestLine?.html).toContain('href="https://scrapbox.io/sample-project/%E3%83%AA%E3%83%B3%E3%82%AF"')
+    expect(data.longestLine?.html).toContain("<strong>太字</strong>")
+  })
+})
+
+describe("demoInput", () => {
+  it("毎回同じデータになり、どの画面にも何かが出る", () => {
+    const first = buildWrapped(demoInput(2026), { demo: true, now: new Date(0) })
+    const second = buildWrapped(demoInput(2026), { demo: true, now: new Date(0) })
+    expect(second).toEqual(first)
+    expect(first.totals.chars).toBeGreaterThan(10_000)
+    expect(first.discussions.count).toBeGreaterThan(0)
+    expect(first.userScripts.made.length).toBeGreaterThan(0)
+    expect(first.userScripts.used.length).toBeGreaterThan(0)
+    expect(first.mostLinked.length).toBeGreaterThan(0)
+    expect(first.longestStreak?.days).toBeGreaterThan(1)
+  })
+})

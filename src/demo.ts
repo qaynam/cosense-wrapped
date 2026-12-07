@@ -1,0 +1,252 @@
+/**
+ * `--demo` とテストとスクリーンショットのための作り物のデータ。プロジェクトも人もページも、すべて架空。
+ * 同じ年なら毎回同じデータになる。
+ */
+import { LINK_CANDIDATES, ownPagesWrittenThisYear, mineThisYear } from "./analyze.js"
+import type { SourceLine, SourcePage, WrappedInput } from "./types.js"
+import { pageKey } from "./types.js"
+
+const ME = { id: "demo-user-0001", name: "tsumugi", displayName: "つむぎ" }
+const OTHERS = [
+  { id: "demo-user-0002", name: "kai", displayName: "かい" },
+  { id: "demo-user-0003", name: "rin", displayName: "りん" },
+  { id: "demo-user-0004", name: "sora", displayName: "そら" },
+  { id: "demo-user-0005", name: "momo", displayName: "もも" },
+]
+const PROJECTS = ["tsumugi-notes", "kitchen-lab", "book-circle", "open-garden", "tiny-tools"]
+
+/** 種から決まる乱数 (mulberry32)。デモを毎回同じにするため。 */
+const random = (seed: number) => {
+  let state = seed >>> 0
+  const next = (): number => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
+  }
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)]!
+  const weighted = (weights: readonly number[]): number => {
+    const total = weights.reduce((sum, weight) => sum + weight, 0)
+    let roll = next() * total
+    for (const [index, weight] of weights.entries()) {
+      roll -= weight
+      if (roll < 0) return index
+    }
+    return weights.length - 1
+  }
+  return { next, pick, weighted, int: (min: number, max: number) => min + Math.floor(next() * (max - min + 1)) }
+}
+
+const TOPICS = [
+  "ぬか漬け",
+  "発酵",
+  "読書会",
+  "庭仕事",
+  "UserScript",
+  "週報",
+  "散歩",
+  "コーヒー",
+  "パン作り",
+  "設計メモ",
+  "ふりかえり",
+  "写真",
+  "旅の記録",
+  "家計",
+  "ことば集め",
+  "ハーブ",
+]
+const TAGS = ["memo", "todo", "idea", "読みたい", "やってみた", "要相談", "2-hop", "季節"]
+const PHRASES = [
+  "今日はすこし寒かったので、早めに切り上げた",
+  "思っていたより時間がかかったけど、手順は見えてきた",
+  "あとで読み返すために、気づいたことを箇条書きにしておく",
+  "次はもう少し塩を控えめにしてみる",
+  "みんなの意見を聞いてから決めたい",
+  "去年のページとつなげておくと、変化が追える",
+  "小さく試して、うまくいったら広げる",
+  "図にすると分かりやすいかもしれない",
+  "この話は別のページに切り出したほうがよさそう",
+  "参考になったページをリンクしておく",
+  "朝のうちに片づけると一日が軽い",
+  "読み終わったら感想を足す",
+]
+const TITLES = [
+  "ぬか床の様子",
+  "読書会: 砂の本",
+  "庭の水やり当番",
+  "週報",
+  "コーヒーの淹れかた",
+  "パンの発酵時間",
+  "散歩で見つけた花",
+  "設計メモ: 小さな道具",
+  "ふりかえり",
+  "旅の記録: 海辺の町",
+  "ハーブの育てかた",
+  "ことば集め",
+  "家計の見直し",
+  "写真の整理",
+  "読みたい本",
+  "夜のメモ",
+]
+
+const iconOf = (name: string): string => `[${name}.icon]`
+
+export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput => {
+  const rand = random(year * 7919)
+  const start = Date.UTC(year, 0, 1) / 1000 - 9 * 3600
+  const monthWeights = [6, 5, 9, 7, 6, 5, 4, 5, 7, 10, 8, 6]
+  const weekdayWeights = [10, 6, 5, 6, 5, 7, 9]
+  const hourWeights = [6, 4, 2, 1, 0.5, 0.5, 1, 2, 3, 3, 3, 3, 4, 3, 3, 3, 3, 3, 4, 5, 6, 8, 9, 8]
+
+  const daysBefore = (month: number): number => {
+    let days = 0
+    for (let m = 0; m < month; m++) days += new Date(Date.UTC(year, m + 1, 0)).getUTCDate()
+    return days
+  }
+
+  /** その年のある日時。忙しい月・週末・夜に寄せる。 */
+  const momentThisYear = (): number => {
+    for (;;) {
+      const month = rand.weighted(monthWeights)
+      const day = rand.int(0, new Date(Date.UTC(year, month + 1, 0)).getUTCDate() - 1)
+      const dayOfYear = daysBefore(month) + day
+      const weekday = new Date(Date.UTC(year, 0, 1 + dayOfYear)).getUTCDay()
+      if (rand.next() * 10 > weekdayWeights[weekday]!) continue
+      const hour = rand.weighted(hourWeights)
+      return start + dayOfYear * 86_400 + hour * 3600 + rand.int(0, 3599)
+    }
+  }
+
+  let lineCounter = 0
+  const lineId = (): string => (lineCounter++).toString(16).padStart(24, "0")
+
+  const sentence = (): string => {
+    const topic = rand.pick(TOPICS)
+    const roll = rand.next()
+    if (roll < 0.3) return `[${topic}] について: ${rand.pick(PHRASES)}`
+    if (roll < 0.45) return `${rand.pick(PHRASES)} #${rand.pick(TAGS)}`
+    if (roll < 0.55) return `[* ${topic}]`
+    if (roll < 0.62) return `${iconOf(ME.name)} ${rand.pick(PHRASES)}`
+    if (roll < 0.67) return `[https://example.com/photos/${rand.int(100, 999)}.jpg]`
+    if (roll < 0.72) return `\`${topic}\` を [${rand.pick(TOPICS)}] とつなげる`
+    if (roll < 0.76) return `> ${rand.pick(PHRASES)}`
+    return `${rand.pick(PHRASES)}。[${topic}]`
+  }
+
+  const pages: SourcePage[] = []
+  const usedTitles = new Set<string>()
+  /** 同じ名前が続いたら、Cosense でよくあるように日付を付けて分ける。 */
+  const titleFor = (created: number): string => {
+    const date = new Date(created * 1000)
+    const stamp = `${date.getUTCMonth() + 1}/${date.getUTCDate()}`
+    for (;;) {
+      const base = rand.pick(TITLES)
+      const title = base === "週報" ? `週報 ${year}-W${String(rand.int(1, 52)).padStart(2, "0")}` : base
+      const unique = usedTitles.has(title) ? `${title} ${stamp}` : title
+      if (!usedTitles.has(unique)) {
+        usedTitles.add(unique)
+        return unique
+      }
+    }
+  }
+
+  const makePage = (project: string, creator: string, mineShare: number): SourcePage => {
+    const created = rand.next() < 0.7 ? momentThisYear() : start - rand.int(30, 900) * 86_400
+    const title = titleFor(created)
+    const lines: SourceLine[] = [{ id: lineId(), text: title, updated: created, userId: creator }]
+    const count = rand.int(5, 26)
+    for (let i = 0; i < count; i++) {
+      const mine = rand.next() < mineShare
+      const author = mine ? ME.id : rand.pick(OTHERS).id
+      const indent = rand.weighted([6, 4, 2, 1])
+      const updated = Math.max(created, mine || rand.next() < 0.6 ? momentThisYear() : created)
+      lines.push({ id: lineId(), text: `${" ".repeat(indent)}${sentence()}`, updated, userId: author })
+    }
+    const updated = Math.max(...lines.map((line) => line.updated))
+    return {
+      project,
+      id: `demo-page-${String(pages.length + 1).padStart(4, "0")}`,
+      title,
+      created,
+      updated,
+      views: Math.round(rand.next() ** 3 * 900) + rand.int(1, 20),
+      linked: Math.round(rand.next() ** 2 * 40),
+      creatorId: creator,
+      lines,
+    }
+  }
+
+  for (let i = 0; i < 150; i++) {
+    const project = rand.pick(PROJECTS.slice(0, 4))
+    pages.push(makePage(project, ME.id, 0.85))
+  }
+  for (let i = 0; i < 46; i++) {
+    const project = rand.pick(PROJECTS)
+    pages.push(makePage(project, rand.pick(OTHERS).id, 0.3))
+  }
+
+  const scriptPage = (project: string, title: string, fileName: string, code: readonly string[]): SourcePage => {
+    const at = momentThisYear()
+    const text = [title, "ちょっとした道具をつくった。#UserScript", `code:${fileName}`, ...code.map((line) => ` ${line}`)]
+    return {
+      project,
+      id: `demo-page-${String(pages.length + 1).padStart(4, "0")}`,
+      title,
+      created: at,
+      updated: at,
+      views: rand.int(40, 300),
+      linked: rand.int(2, 12),
+      creatorId: ME.id,
+      lines: text.map((line) => ({ id: lineId(), text: line, updated: at, userId: ME.id })),
+    }
+  }
+  pages.push(
+    scriptPage("tiny-tools", "行を並べ替える", "script.js", [
+      'import { sortLines } from "./sort.js"',
+      'scrapbox.PageMenu.addMenu({ title: "並べ替え", onClick: sortLines })',
+    ]),
+    scriptPage("tiny-tools", "今日の日付を入れる", "script.js", [
+      'scrapbox.PopupMenu.addButton({ title: "今日", onClick: () => new Date().toLocaleDateString() })',
+    ]),
+    scriptPage("tiny-tools", "やわらかい見出し", "style.css", [
+      ".line .level-2 { letter-spacing: .04em }",
+      ".line .level-3 { color: var(--page-link-color) }",
+    ]),
+  )
+
+  const isMine = mineThisYear(ME.id, year, timeZone)
+  const incomingThisYear: Record<string, number> = {}
+  const candidates = ownPagesWrittenThisYear(pages, ME.id, isMine)
+    .toSorted((a, b) => b.linked - a.linked)
+    .slice(0, LINK_CANDIDATES)
+  for (const page of candidates) incomingThisYear[pageKey(page.project, page.id)] = Math.round(page.linked * (0.3 + rand.next() * 0.6))
+
+  const userNames: Record<string, string> = {}
+  for (const other of OTHERS) userNames[other.id] = other.displayName
+
+  return {
+    year,
+    timeZone,
+    origin: "https://scrapbox.io",
+    me: ME,
+    projects: PROJECTS,
+    pages,
+    incomingThisYear,
+    userPages: [
+      {
+        project: "tsumugi-notes",
+        text: [
+          ME.name,
+          "code:script.js",
+          ' import "/api/code/tiny-tools/行を並べ替える/script.js"',
+          ' import "/api/code/tiny-tools/今日の日付を入れる/script.js"',
+          ' import "/api/code/open-garden/リンクを数える/script.js"',
+          "code:style.css",
+          ' @import "/api/code/tiny-tools/やわらかい見出し/style.css";',
+        ].join("\n"),
+      },
+    ],
+    userNames,
+  }
+}
