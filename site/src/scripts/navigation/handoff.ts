@@ -7,8 +7,8 @@ import {
   between,
   clamp01,
   clearOf,
+  columns,
   diagonal,
-  fromBottom,
   fromLeft,
   fromTop,
   lerp,
@@ -16,7 +16,6 @@ import {
   rows,
   type Size,
   shrinkInto,
-  sweep,
 } from "./shapes"
 
 export interface Stage {
@@ -43,7 +42,6 @@ export const FIRST = 0.001
 // 動き出しはすぐで、着くところでゆっくりになる。押してから動くまでの遅れを感じさせないため。
 const SETTLE = "power2.out"
 const settle = gsap.parseEase(SETTLE)
-const glide = gsap.parseEase("sine.inOut")
 
 const SVG = "http://www.w3.org/2000/svg"
 
@@ -83,17 +81,6 @@ const colorOf = (element: Element): string => getComputedStyle(element).color
 
 const fontPx = (element: Element, section: HTMLElement): number =>
   Number.parseFloat(getComputedStyle(element).fontSize) * zoomOf(section)
-
-// 決まった並びの数。Math.random を使わないのは、録画するたびに同じ動きにしたいため。
-const noise = (index: number, salt: number): number => {
-  const value = Math.sin(index * 12.9898 + salt * 78.233) * 43_758.5453
-  return value - Math.floor(value)
-}
-
-const spread = <T>(items: readonly T[], count: number): T[] =>
-  count <= 0 || items.length === 0
-    ? []
-    : Array.from({ length: count }, (_, index) => items[Math.floor(((index + 0.5) * items.length) / count)]!)
 
 const place = (element: HTMLElement | SVGElement, box: Box): void => {
   element.style.left = `${box.left}px`
@@ -316,51 +303,103 @@ const sheet = (stage: Stage): Handoff => {
   return { timeline, handed, buildAt: 0.35 }
 }
 
-// 最初の画面 → 書いた文字: 年を囲む括弧が門のように左右へ開き、そのあいだから次の画面が見え、
-// 開ききった括弧が戻ってきて大きな数字を囲む。
+// 最初の画面 → 書いた文字: 年を囲む括弧の中で、年が後ろから 1 文字ずつ消えてカーソルだけになり (「[|]」)、
+// 括弧とカーソルがそのまま大きな数字の位置へ移る。数字はそこから回り出す (motion.ts のリール)。
+// 背景は、年のところから左右へ開いて次の画面になる。
 const gate: Make = (stage) => {
   const { from, to, layer, view } = stage
   const source = bracketsIn(from)
   const target = bracketsIn(to)
-  if (source === null || target === null || !source.open.classList.contains("intro-br")) return null
-  const timeline = gsap.timeline({ paused: true })
-  timeline.set(to, { zIndex: 2 }, 0)
-  const duration = 1.2
-  const tall = tallBracket(source.open, from, view, 1.15, 0.24)
-  const sides = (["open", "close"] as const).map((side) => {
-    const ghost = glyph(layer, side === "open" ? "[" : "]", source[side], from, tall)
-    const startSize = fontPx(source[side], from)
-    const width = (ghost.width * startSize) / tall
+  const reels = to.querySelector<HTMLElement>(".mega [data-reel]")
+  const caret = to.querySelector<HTMLElement>(".mega .reel-caret")
+  if (source === null || target === null || reels === null || caret === null) return null
+  const yearNode = [...source.text.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+  if (yearNode === undefined || !source.open.classList.contains("intro-br")) return null
+  const yearText = yearNode.textContent?.trim() ?? ""
+  const range = document.createRange()
+  range.selectNodeContents(yearNode)
+  const yearBox = range.getBoundingClientRect()
+
+  // 降り立つ先は、次の画面の括弧とカーソルの、その時々の位置。進むときは数字の幅が 0 (「[|]」) のまま動かない。
+  // 戻るときは数字が縮んでいく途中なので、測り直さないと、括弧が先に真ん中へ飛んで数字に重なる。
+  const landingNow = () => ({ open: boxOf(target.open), close: boxOf(target.close), caret: boxOf(caret) })
+  reels.style.width = "0px"
+  const landing = landingNow()
+  reels.style.width = ""
+
+  const duration = 1.1
+  const startSize = fontPx(source.open, from)
+  const endSize = fontPx(target.open, to)
+  const marks = (["open", "close"] as const).map((side) => {
+    const ghost = glyph(layer, side === "open" ? "[" : "]", target[side], to, endSize)
+    ghost.element.style.color = colorOf(source[side])
+    const width = (size: number): number => (ghost.width * size) / ghost.size
     const start = boxOf(source[side])
-    const end = bracketEnd(target[side], to, ghost.width, tall)
     return {
       side,
       ghost,
-      start: { x: start.left + (start.width - width) / 2, y: center(start).y - startSize / 2, size: startSize },
-      edge: { x: side === "open" ? -ghost.width * 0.3 : view.width - ghost.width * 0.7, y: (view.height - tall) / 2, size: tall },
-      end,
-      edgeLine: side === "open" ? start.left + (start.width + width) / 2 : start.left + (start.width - width) / 2,
+      start: { x: start.left + (start.width - width(startSize)) / 2, y: center(start).y - startSize / 2 },
+      end: (box: Box) => ({ x: box.left + (box.width - width(endSize)) / 2, y: center(box).y - endSize / 2 }),
     }
   })
-  // 括弧のあいだは、真ん中の線から開いていく。年の数字の幅で始めると、数字が一度に次の画面の色で隠れてしまう。
-  const middle = (sides[0]!.edgeLine + sides[1]!.edgeLine) / 2
+
+  const textSize = fontPx(source.text, from)
+  const typed = glyph(layer, yearText, source.text, from, textSize)
+  const widths = [...yearText].map((_, count) => {
+    typed.element.textContent = yearText.slice(0, count)
+    return boxOf(typed.element).width
+  })
+  widths.push(typed.width)
+  typed.element.textContent = yearText
+
+  const caretColor = getComputedStyle(caret).backgroundColor
+  const cursor = block(layer, { left: 0, top: 0, width: 1, height: 1 }, `background:${caretColor}`)
+  const startCaret = { width: Math.max(2, textSize * 0.05), height: textSize * 0.7, gap: textSize * 0.03 }
+  const year = { x: yearBox.left, y: center(yearBox).y - textSize / 2 }
+  const middle = center(yearBox).x
+
+  const timeline = gsap.timeline({ paused: true })
+  timeline.set(to, { zIndex: 2 }, 0)
+  timeline.set(source.text, { autoAlpha: 0 }, FIRST)
+  for (const side of ["open", "close"] as const) timeline.set(target[side], { autoAlpha: 0 }, FIRST)
+  timeline.set(caret, { autoAlpha: 0 }, FIRST)
+
   drive(timeline, 0, duration, (t) => {
-    const out = settle(clamp01(t / 0.55))
-    const back = glide(clamp01((t - 0.45) / 0.55))
-    for (const side of sides) {
-      const at = (key: "x" | "y" | "size"): number => lerp(lerp(side.start[key], side.edge[key], out), side.end[key], back)
-      pose(side.ghost, at("x"), at("y"), at("size"))
+    // 年を消すあいだ (t の前半) は最初の画面の大きさのまま。消えた文字の分だけ、閉じ括弧とカーソルが左へ寄る。
+    const left = Math.round(yearText.length * (1 - clamp01(t / 0.42)))
+    const appear = clamp01(t / 0.08)
+    const caretX = year.x + widths[left]! + startCaret.gap * appear
+    const shift = typed.width - widths[left]! - (startCaret.width + startCaret.gap * 2) * appear
+    const move = settle(clamp01((t - 0.12) / 0.88))
+    const size = lerp(startSize, endSize, move)
+    const land = move > 0 ? landingNow() : landing
+    for (const mark of marks) {
+      const x = mark.side === "open" ? mark.start.x : mark.start.x - shift
+      const end = mark.end(land[mark.side])
+      pose(mark.ghost, lerp(x, end.x, move), lerp(mark.start.y, end.y, move), size)
     }
+    typed.element.textContent = yearText.slice(0, left)
+    pose(typed, lerp(year.x, land.caret.left, move), lerp(year.y, center(land.caret).y - textSize / 2, move), lerp(textSize, endSize, move))
+    const width = lerp(startCaret.width, land.caret.width, move)
+    const height = lerp(startCaret.height, land.caret.height, move)
+    place(cursor, {
+      left: lerp(caretX, land.caret.left, move),
+      top: lerp(center(yearBox).y, center(land.caret).y, move) - height / 2,
+      width,
+      height,
+    })
+    cursor.style.opacity = String(appear)
+    const out = settle(clamp01(t / 0.9))
     clip(to, between(lerp(middle, 0, out), lerp(middle, view.width, out), view))
   })
-  for (const side of sides) {
-    timeline.set(source[side.side], { autoAlpha: 0 }, FIRST)
-    timeline.set(target[side.side], { autoAlpha: 0 }, FIRST)
-    timeline.to(side.ghost.element, { color: colorOf(target[side.side]), duration: 0.2, ease: "none" }, 0.08)
-    timeline.set(target[side.side], { autoAlpha: 1 }, duration)
-    timeline.set(side.ghost.element, { autoAlpha: 0 }, duration)
-  }
-  // ページのタイルは、開いていく括弧に押されて外へ散る。
+  // 括弧と文字の色は、背景が開き始めるのと同時に、次の画面の色へ短く切り替える。ゆっくり変えると、途中の灰色が見える。
+  for (const mark of marks) timeline.to(mark.ghost.element, { color: colorOf(target[mark.side]), duration: 0.2, ease: "none" }, 0.06)
+  timeline.to(typed.element, { color: colorOf(target.text), duration: 0.2, ease: "none" }, 0.06)
+  for (const side of ["open", "close"] as const) timeline.set(target[side], { autoAlpha: 1 }, duration)
+  timeline.set(caret, { autoAlpha: 1 }, duration)
+  timeline.set([...marks.map((mark) => mark.ghost.element), typed.element, cursor], { autoAlpha: 0 }, duration)
+
+  // ページのタイルは、開いていく背景に押されて外へ散る。
   for (const tile of shown(from, ".float-tile")) {
     const spot = center(boxOf(tile))
     timeline.to(
@@ -370,159 +409,92 @@ const gate: Make = (stage) => {
     )
   }
   timeline.to(contentOf(from), { autoAlpha: 0, duration: 0.35, ease: "power1.out" }, 0)
-  return { timeline, handed: [target.open, target.close], buildAt: 0.45 }
+  return { timeline, handed: [target.open, target.close, target.text], buildAt: duration - 0.1 }
 }
 
-// 書いた文字 → ページ: 画面ごと縮んで、次の画面のいちばん書いたページのタイルに収まる。
-const intoTile: Make = ({ from, to, view }) => {
-  const tile = first(to, ".tiles > li")
-  const face = tile?.querySelector(".tile-link")
-  if (tile === null || face === null || face === undefined) return null
-  const box = boxOf(face)
+// 書いた文字 → ページ: 青い画面が細い帯に縮んで次の画面の見出しにかぶさり、帯が左からはがれて、灰色の地と見出しが出てくる。
+const bandWipe: Make = ({ from, to, view }) => {
+  const title = first(to, ".headline")
+  if (title === null) return null
+  const text = boxOf(title)
+  const pad = Math.min(16, fontPx(title, to) * 0.25)
+  const band = { left: text.left - pad, top: text.top - pad / 2, right: text.right + pad, bottom: text.bottom + pad / 2 }
+  const peel = gsap.parseEase("power2.inOut")
   const timeline = gsap.timeline({ paused: true })
   timeline.set(from, { zIndex: 2 }, 0).set(to, { zIndex: 1 }, 0)
-  drive(timeline, 0, 1.05, (t) => clip(from, shrinkInto(box, view, t, 4)), SETTLE)
-  const mega = from.querySelector<HTMLElement>(".mega")
-  if (mega !== null) {
-    const spot = boxOf(mega)
-    timeline.to(
-      mega,
-      {
-        x: center(box).x - center(spot).x,
-        y: center(box).y - center(spot).y,
-        scale: Math.min(1, box.width / spot.width),
-        duration: 1.05,
-        ease: SETTLE,
-      },
-      0,
-    )
-  }
+  drive(timeline, 0, 1.2, (t) => {
+    const left = lerp(band.left, band.right, peel(clamp01((t - 0.58) / 0.42)))
+    const box = { left, top: band.top, width: band.right - left, height: band.bottom - band.top }
+    clip(from, shrinkInto(box, view, settle(clamp01(t / 0.5)), 0))
+  })
   timeline.to(
-    contentOf(from).filter((element) => element !== mega),
-    { autoAlpha: 0, duration: 0.35, ease: "power1.out" },
+    [innerOf(from), from.querySelector(".flow")].filter((element) => element !== null),
+    { autoAlpha: 0, duration: 0.3, ease: "power1.out" },
     0,
   )
-  timeline.set(tile, { autoAlpha: 0 }, FIRST)
-  timeline.to(tile, { autoAlpha: 1, duration: 0.3, ease: "none" }, 0.85)
-  timeline.to(from, { autoAlpha: 0, duration: 0.3, ease: "none" }, 0.85)
-  return { timeline, handed: [tile], buildAt: 0.15 }
+  return { timeline, handed: [title], buildAt: 0.25 }
 }
 
-// ページ → 書いた日: 暦のマスの形で次の画面の色が広がり、ページのタイルは縮んで、たくさん書いた日のマスに収まる。
-const tilesToCells: Make = (stage) => {
-  const { from, to, layer, view, phone } = stage
-  const faces = shown(from, ".tiles .tile-link").slice(0, phone ? 4 : 8)
-  const cells = [...to.querySelectorAll<HTMLElement>(".cell")]
-  if (faces.length === 0 || cells.length === 0) return null
-  const strong = cells.filter((cell) => cell.classList.contains("l4") && !cell.classList.contains("cell-top"))
-  const top = to.querySelector<HTMLElement>(".cell-top") ?? strong[0] ?? cells[0]!
-  const picks = [top, ...spread(strong, faces.length - 1)]
+// ページ → 書いた日: 前の画面が、壁に掛けた暦をめくるように上へめくれて、下から暦の画面が出てくる。
+const flipUp: Make = (stage) => {
+  const { from, to } = stage
   const timeline = gsap.timeline({ paused: true })
-  swap(timeline, stage, 0.8)
-
-  const columns = phone ? 6 : 12
-  const size = Math.ceil(view.width / columns)
-  const origin = center(boxOf(faces[0]!))
-  const far = Math.hypot(view.width, view.height)
-  const color = backgroundOf(to)
-  const squares: HTMLElement[] = []
-  for (let row = 0; row * size < view.height; row++) {
-    for (let column = 0; column < columns; column++) {
-      const square = block(layer, { left: column * size, top: row * size, width: size + 1, height: size + 1 }, `background:${color}`)
-      gsap.set(square, { scale: 0 })
-      const distance = Math.hypot(column * size + size / 2 - origin.x, row * size + size / 2 - origin.y) / far
-      timeline.to(square, { scale: 1, duration: 0.45, ease: "power2.out" }, 0.05 + distance * 0.32)
-      squares.push(square)
-    }
-  }
-  timeline.set(squares, { autoAlpha: 0 }, 0.82)
-
-  for (const [index, face] of faces.entries()) {
-    const target = boxOf(picks[index] ?? top)
-    const start = boxOf(face)
-    const ghost = copy(layer, face, from)
-    ghost.holder.style.borderRadius = "4px"
-    ghost.holder.style.overflow = "hidden"
-    const fill = document.createElement("div")
-    fill.className = "ghost-fill"
-    fill.style.background = backgroundOf(picks[index] ?? top)
-    fill.style.opacity = "0"
-    ghost.holder.append(fill)
-    const at = 0.04 + index * 0.03
-    timeline.set(face, { autoAlpha: 0 }, FIRST)
-    timeline.to(
-      ghost.holder,
-      {
-        x: target.left - start.left,
-        y: target.top - start.top,
-        scaleX: target.width / start.width,
-        scaleY: target.height / start.height,
-        transformOrigin: "0 0",
-        duration: 0.95,
-        ease: SETTLE,
-      },
-      at,
-    )
-    timeline.to(fill, { opacity: 1, duration: 0.45, ease: "power1.in" }, at + 0.06)
-    timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.2, ease: "none" }, at + 0.96)
-  }
-  return { timeline, handed: [], buildAt: 0.72 }
+  timeline.set(from, { zIndex: 2, transformPerspective: 1800, transformOrigin: "50% 0%", backfaceVisibility: "hidden" }, 0)
+  timeline.set(to, { zIndex: 1 }, 0)
+  timeline.to(from, { rotationX: 100, duration: 1.05, ease: "power2.out" }, 0)
+  // 明るさは始めの値も書く。filter: none から補間すると、GSAP は明るさ 0 から始めてしまう。
+  timeline.fromTo(from, { filter: "brightness(1)" }, { filter: "brightness(0.72)", duration: 1.05, ease: "power2.out" }, 0)
+  timeline.fromTo(
+    to,
+    { scale: 0.97, filter: "brightness(0.82)" },
+    { scale: 1, filter: "brightness(1)", duration: 1.05, ease: "power1.inOut", immediateRender: false },
+    0,
+  )
+  const handed = carryBrackets(timeline, stage, 0.1, 0.95)
+  return { timeline, handed, buildAt: 0.35 }
 }
 
-// 書いた日 → 月と曜日: 書いた日のマスがばらけて、月ごと・曜日ごとの棒のところへ集まる。
-const cellsToBars: Make = ({ from, to, layer, phone }) => {
-  const cells = spread(shown(from, ".cell:not(.l0)"), phone ? 48 : 96)
-  const months = [...to.querySelectorAll<HTMLElement>(".bars-12 .bar-fill")]
-  const weekdays = [...to.querySelectorAll<HTMLElement>(".bars-7 .bar-fill")]
-  if (cells.length === 0 || months.length === 0) return null
+// 書いた日 → 月と曜日: 12 か月の柱が、左の月から順に下から伸びて、次の画面になる。
+const monthColumns: Make = (stage) => {
+  const { to, view } = stage
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
-  drive(timeline, 0.05, 0.95, (t) => clip(to, fromBottom(t)), SETTLE)
-  for (const [index, cell] of cells.entries()) {
-    const bar = index % 2 === 1 ? weekdays[Number(cell.dataset.weekday)] : months[Number(cell.dataset.month)]
-    if (bar === undefined) continue
-    const start = boxOf(cell)
-    const target = boxOf(bar)
-    const x = target.left + noise(index, 1) * Math.max(0, target.width - start.width)
-    const y = target.bottom - start.height - noise(index, 2) * Math.max(0, target.height - start.height)
-    const ghost = block(layer, start, `background:${backgroundOf(cell)};border-radius:2px`)
-    timeline.set(cell, { autoAlpha: 0 }, FIRST)
-    timeline.to(ghost, { x: x - start.left, y: y - start.top, duration: 0.85, ease: SETTLE }, 0.04 + noise(index, 3) * 0.16)
-    timeline.to(ghost, { backgroundColor: backgroundOf(bar), duration: 0.5, ease: "none" }, 0.3)
-    timeline.to(ghost, { autoAlpha: 0, duration: 0.3, ease: "none" }, 0.95)
-  }
-  return { timeline, handed: [], buildAt: 0.4 }
+  drive(
+    timeline,
+    0,
+    1.15,
+    (t) => clip(to, columns(Array.from({ length: 12 }, (_, month) => settle(clamp01((t - month * 0.04) / 0.7))), view)),
+    "none",
+  )
+  const handed = carryBrackets(timeline, stage, 0.05, 1)
+  return { timeline, handed, buildAt: 0.45 }
 }
 
-// 月と曜日 → 時刻: いちばん高い月の棒が時計の針になり、ひと回りしながら次の画面を見せていく。
-const barToHand: Make = ({ from, to, layer }) => {
+// 月と曜日 → 時刻: 一番長かった月の棒が丸まって時計の輪になる。時間帯の棒は、そこから弾むように伸びる (motion.ts の sprout)。
+const barToRing: Make = ({ from, to, layer, view }) => {
   const bar = first(from, ".bars-12 .bar-top .bar-fill") ?? first(from, ".bars-12 .bar-fill")
   const face = to.querySelector<SVGSVGElement>(".clock")
   const ring = to.querySelector(".clock circle")
   if (bar === null || face === null || ring === null) return null
-  const unit = boxOf(face).width / 360
-  const middle = center(boxOf(ring))
-  const length = 150 * unit
-  const width = Math.max(4, 8 * unit)
-  const spoke = to.querySelector(".spoke-top")
-  const hand = block(layer, boxOf(bar), `background:${backgroundOf(bar)};border-radius:${width / 2}px;transform-origin:50% 100%`)
+  const thick = Math.max(4, (8 * boxOf(face).width) / 360)
+  const color = backgroundOf(bar)
+  const target = boxOf(ring)
+  const ghost = block(layer, boxOf(bar), `background:${color};border:0 solid ${color};box-sizing:border-box;border-radius:4px`)
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
   timeline.set(bar, { autoAlpha: 0 }, FIRST)
-  timeline.to(hand, { left: middle.x - width / 2, top: middle.y - length, width, height: length, duration: 0.42, ease: SETTLE }, 0)
-  drive(
-    timeline,
-    0.34,
-    0.74,
-    (t) => {
-      hand.style.rotate = `${t * 360}deg`
-      mask(to, sweep(t * 360, middle))
-    },
-    "sine.inOut",
+  timeline.to(contentOf(from), { autoAlpha: 0, duration: 0.3, ease: "power1.out" }, 0)
+  // 次の画面の地は、棒のところから左右へ開く。2 枚を重ねて薄めると、2 つの色が混ざった濁った色が見える。
+  const barX = center(boxOf(bar)).x
+  drive(timeline, 0, 0.9, (t) => clip(to, between(lerp(barX, 0, t), lerp(barX, view.width, t), view)), SETTLE)
+  timeline.to(
+    ghost,
+    { left: target.left, top: target.top, width: target.width, height: target.height, borderRadius: "50%", duration: 0.85, ease: SETTLE },
+    0,
   )
-  if (spoke !== null) timeline.to(hand, { backgroundColor: getComputedStyle(spoke).stroke, duration: 0.5, ease: "none" }, 0.45)
-  timeline.to(hand, { autoAlpha: 0, duration: 0.25, ease: "none" }, 1)
-  return { timeline, handed: [], buildAt: 0.55 }
+  timeline.to(ghost, { borderWidth: thick, backgroundColor: clearOf(color), duration: 0.5, ease: "power2.inOut" }, 0.3)
+  timeline.to(ghost, { autoAlpha: 0, duration: 0.35, ease: "power1.in" }, 0.85)
+  return { timeline, handed: [], buildAt: 0.6 }
 }
 
 // 時刻 → 話題: 時計の目盛りが画面の端まで伸び、太くなってすき間を埋め、次の画面になる。
@@ -544,7 +516,7 @@ const spokesToRays: Make = (stage) => {
 const chipsToNodes: Make = (stage) => {
   const { from, to, layer, view } = stage
   const chips = shown(from, ".chips .chip")
-  const nodes = [...to.querySelectorAll<SVGRectElement>(".graph .node")]
+  const nodes = [...to.querySelectorAll<HTMLElement>(".graph .node")]
   if (chips.length === 0 || nodes.length === 0) return null
   const timeline = gsap.timeline({ paused: true })
   swap(timeline, stage, 0.85)
@@ -557,7 +529,7 @@ const chipsToNodes: Make = (stage) => {
     const node = nodes[index]!
     const ghost = copy(layer, chip, from)
     timeline.set(chip, { autoAlpha: 0 }, FIRST)
-    morph(timeline, ghost, boxOf(node), 0.03 + index * 0.025, { backgroundColor: getComputedStyle(node).fill, borderRadius: 3 })
+    morph(timeline, ghost, boxOf(node), 0.03 + index * 0.025, { backgroundColor: backgroundOf(node), borderRadius: getComputedStyle(node).borderRadius })
     timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.2, ease: "none" }, 1.05)
   }
   timeline.set(nodes, { autoAlpha: 0 }, FIRST)
@@ -589,25 +561,44 @@ const cardToHeadline: Make = (stage) => {
   return { timeline, handed, buildAt: 0.3 }
 }
 
-// 読まれた → 議論: 並んだページの行が、次の画面のカードの書き込みの行になる。次の画面は、上の行から順に書かれていくように見える。
-const rowsToLines: Make = ({ from, to, layer, view, phone }) => {
-  const items = shown(from, ".list li").slice(0, phone ? 3 : 4)
-  const lines = shown(to, ".telomere li i")
-  if (items.length === 0 || lines.length === 0) return null
+// 読まれた → 議論: 読まれたページの一覧の行が、次の画面の、同じ場所にあるページの一覧の行へ移る。
+// 次の画面は、上の行から順に書かれていくように見える。
+const rowsToRows: Make = ({ from, to, layer, view, phone }) => {
+  const items = shown(from, ".list li")
+  const targets = shown(to, ".discuss .list li")
+  if (items.length === 0 || targets.length === 0) return null
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
   const count = phone ? 8 : 10
   drive(timeline, 0, 1.05, (t) =>
     clip(to, rows(Array.from({ length: count }, (_, row) => settle(clamp01((t - row * 0.04) / 0.62))), view)),
   )
-  for (const [index, item] of items.entries()) {
-    const line = lines[Math.min(index, lines.length - 1)]!
-    const ghost = copy(layer, item, from, { context: "list" })
+  const moved = items.slice(0, targets.length)
+  for (const [index, item] of moved.entries()) {
+    const target = targets[index]!
+    const start = boxOf(item)
+    const end = boxOf(target)
+    const ghost = copy(layer, item, from, { context: item.parentElement?.className ?? "list" })
+    const at = 0.04 + index * 0.05
     timeline.set(item, { autoAlpha: 0 }, FIRST)
-    morph(timeline, ghost, boxOf(line), 0.04 + index * 0.05, { backgroundColor: backgroundOf(line), borderRadius: 4 })
-    timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.25, ease: "none" }, 1)
+    timeline.set(target, { autoAlpha: 0 }, FIRST)
+    timeline.to(
+      ghost.holder,
+      {
+        x: end.left - start.left,
+        y: end.top - start.top,
+        scale: end.height / start.height,
+        transformOrigin: "0 0",
+        duration: 0.95,
+        ease: SETTLE,
+      },
+      at,
+    )
+    timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.3, ease: "none" }, at + 0.75)
+    timeline.to(target, { autoAlpha: 1, duration: 0.3, ease: "none" }, at + 0.75)
   }
-  return { timeline, handed: [], buildAt: 0.35 }
+  for (const item of items.slice(targets.length)) timeline.to(item, { autoAlpha: 0, duration: 0.3, ease: "power1.out" }, 0)
+  return { timeline, handed: targets.slice(0, moved.length), buildAt: 0.35 }
 }
 
 // 議論 → スクリプト: 見出しのリンクの横にあったカーソルが画面の高さまで伸び、左から右へ走って、コードの画面を書き出す。
@@ -643,21 +634,31 @@ const caretSweep: Make = ({ from, to, layer, view }) => {
 }
 
 // スクリプト → プロジェクト: コードの行が、プロジェクトごとの横の棒になる。次の画面は上から下へ降りてくる。
+// 運んだ棒は、次の画面でもう一度伸ばさない。行の名前と数だけを、棒が着いたところで出す。
 const linesToBars: Make = ({ from, to, layer }) => {
   const lines = shown(from, ".codeblock li").filter((line) => !line.classList.contains("code-comment"))
-  const fills = shown(to, ".hbars .hbar-fill")
-  if (lines.length === 0 || fills.length === 0) return null
+  const rowsOf = shown(to, ".hbars > li")
+  if (lines.length === 0 || rowsOf.length === 0) return null
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
   drive(timeline, 0, 1, (t) => clip(to, fromTop(t)), SETTLE)
-  for (const [index, line] of lines.slice(0, fills.length).entries()) {
-    const fill = fills[index]!
+  const handed: Element[] = []
+  for (const [index, row] of rowsOf.entries()) {
+    const fill = row.querySelector<HTMLElement>(".hbar-fill")
+    const line = lines[index]
+    if (fill === null || line === undefined) continue
+    const at = 0.04 + index * 0.05
     const ghost = copy(layer, line, from, { context: "codeblock" })
     timeline.set(line, { autoAlpha: 0 }, FIRST)
-    morph(timeline, ghost, boxOf(fill), 0.04 + index * 0.05, { backgroundColor: backgroundOf(fill), borderRadius: 7 })
-    timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.25, ease: "none" }, 1)
+    timeline.set(fill, { autoAlpha: 0 }, FIRST)
+    morph(timeline, ghost, boxOf(fill), at, { backgroundColor: backgroundOf(fill), borderRadius: 7 })
+    timeline.set(fill, { autoAlpha: 1 }, at + 0.9)
+    timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.2, ease: "none" }, at + 0.9)
+    const labels = [...row.querySelectorAll(".hbar-name, .hbar-count")]
+    timeline.fromTo(labels, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4, ease: "power1.out", immediateRender: false }, at + 0.6)
+    handed.push(row, fill)
   }
-  return { timeline, handed: [], buildAt: 0.35 }
+  return { timeline, handed, buildAt: 0.35 }
 }
 
 // プロジェクト → 記法: 横の棒が、字下げの深さの棒と、記法の表の罫線になる。次の画面は斜めに入る。
@@ -796,14 +797,14 @@ const cardToCanvas: Make = ({ from, to, layer }) => {
 
 const PAIRS: Readonly<Record<string, Make>> = {
   "intro>chars": gate,
-  "chars>pages": intoTile,
-  "pages>calendar": tilesToCells,
-  "calendar>rhythm": cellsToBars,
-  "rhythm>hours": barToHand,
+  "chars>pages": bandWipe,
+  "pages>calendar": flipUp,
+  "calendar>rhythm": monthColumns,
+  "rhythm>hours": barToRing,
   "hours>topics": spokesToRays,
   "topics>linked": chipsToNodes,
   "linked>viewed": cardToHeadline,
-  "viewed>discussions": rowsToLines,
+  "viewed>discussions": rowsToRows,
   "discussions>scripts": caretSweep,
   "scripts>projects": linesToBars,
   "projects>notation": barsToIndents,

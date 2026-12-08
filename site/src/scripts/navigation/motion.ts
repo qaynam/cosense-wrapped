@@ -35,9 +35,22 @@ const addMotion = (timeline: gsap.core.Timeline, element: HTMLElement, at: numbe
       timeline.from(element.children, { scale: 0, autoAlpha: 0, duration: 0.4, stagger: 0.006 }, at)
       return at + 0.06
     case "draw": {
+      // 線は外側の端を内側の端から伸ばして引く。点線の長さで引くと、縦横で縮み方の違う SVG では途中で切れて見える。
+      if (element instanceof SVGLineElement) {
+        const start = { x2: element.getAttribute("x1") ?? "0", y2: element.getAttribute("y1") ?? "0" }
+        timeline.from(element, { attr: start, duration: 0.8, ease: "power2.out" }, at)
+        return at + 0.03
+      }
       const length = element instanceof SVGGeometryElement ? element.getTotalLength() : 200
       gsap.set(element, { strokeDasharray: length, strokeDashoffset: length })
       timeline.to(element, { strokeDashoffset: 0, duration: 0.8 }, at)
+      return at + 0.03
+    }
+    case "sprout": {
+      // 線の外側の端を内側の端から伸ばす。弾むように行き過ぎて戻るので、伸びた勢いが見える。
+      const line = element as unknown as SVGLineElement
+      const [x1, y1] = [line.getAttribute("x1") ?? "0", line.getAttribute("y1") ?? "0"]
+      timeline.from(element, { attr: { x2: x1, y2: y1 }, duration: 1.3, ease: "elastic.out(1, 0.45)" }, at)
       return at + 0.03
     }
     case "line":
@@ -49,6 +62,22 @@ const addMotion = (timeline: gsap.core.Timeline, element: HTMLElement, at: numbe
     default:
       return at
   }
+}
+
+// 桁のリールを回す。最初は速く、終わりはゆっくりにして、札の 2 割だけ行き過ぎてから戻し、ピタッと止まって見えるようにする。
+// 行き過ぎを back.out に任せないのは、行き過ぎが回る距離に比例して、札が何枚も空回りして見えるため。
+// 左の桁から順に止める。止まった時刻を返す。
+const spinReels = (timeline: gsap.core.Timeline, reels: HTMLElement, at: number): number => {
+  timeline.from(reels, { width: 0, duration: 0.8, ease: "power2.out" }, at)
+  let end = at
+  for (const [index, strip] of [...reels.querySelectorAll<HTMLElement>(".reel-strip")].entries()) {
+    const step = strip.firstElementChild instanceof HTMLElement ? strip.firstElementChild.offsetHeight : 0
+    const duration = 1.4 + index * 0.3
+    timeline.fromTo(strip, { y: -(strip.children.length - 2) * step }, { y: step * 0.2, duration, ease: "power3.out" }, at)
+    timeline.to(strip, { y: 0, duration: 0.3, ease: "back.out(3)" }, at + duration)
+    end = Math.max(end, at + duration + 0.3)
+  }
+  return end
 }
 
 // 画面が入ってくるときに 1 度だけ流す。スクロールの量に合わせて進めない (scrub にしない) のは、
@@ -77,10 +106,13 @@ export const buildTimeline = (section: HTMLElement, handed: readonly Element[] =
     )
   }
 
+  let stopped = 0
+  for (const reels of section.querySelectorAll<HTMLElement>("[data-reel]")) stopped = Math.max(stopped, spinReels(timeline, reels, 0.1))
+
   // 括弧の透明度は変えず、幅だけを畳む。透明度は、括弧を前の画面から運んでくる切り替え (handoff.ts) が使う。
   const brackets = section.querySelectorAll<HTMLElement>(".br")
   if (brackets.length > 0) {
-    const end = Math.max(at, 1.2) + 0.3
+    const end = Math.max(at, 1.2, stopped) + 0.3
     timeline.to(section.querySelectorAll(".br-mark"), { maxWidth: 0, duration: 0.6, ease: "power2.inOut" }, end)
     timeline.to(brackets, { "--view": 1, duration: 0.6, ease: "power2.inOut" }, end)
   }

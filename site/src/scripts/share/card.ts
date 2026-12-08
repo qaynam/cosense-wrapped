@@ -207,7 +207,7 @@ const drawLandscape = (ctx: Ctx, content: CardContent, photo: HTMLImageElement |
   ctx.textAlign = "left"
   setFont(ctx, 800, 30, BODY)
   ctx.fillStyle = COLORS.paper
-  ctx.fillText("1年ぶんの Cosense", margin, baseline + 52)
+  ctx.fillText("1年分の Cosense", margin, baseline + 52)
 
   let y = baseline + 82
   if (content.person !== null) {
@@ -265,7 +265,7 @@ const drawPortrait = (ctx: Ctx, content: CardContent, photo: HTMLImageElement | 
   ctx.textAlign = "center"
   setFont(ctx, 800, 46, BODY)
   ctx.fillStyle = COLORS.paper
-  ctx.fillText("1年ぶんの Cosense", width / 2, baseline + 90)
+  ctx.fillText("1年分の Cosense", width / 2, baseline + 90)
 
   let y = baseline + 130
   if (content.person !== null) {

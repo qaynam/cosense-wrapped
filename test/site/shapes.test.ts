@@ -3,13 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
   between,
   clearOf,
+  columns,
   diagonal,
-  fromBottom,
   fromLeft,
   rays,
   rows,
   shrinkInto,
-  sweep,
 } from "../../site/src/scripts/navigation/shapes.js"
 
 const view = { width: 1000, height: 600 }
@@ -36,12 +35,7 @@ describe("between", () => {
   })
 })
 
-describe("fromBottom と fromLeft", () => {
-  it("下からは、始めに何も見えず、終わりに全部見える", () => {
-    expect(numbers(fromBottom(0))).toEqual([100, 0, 0, 0])
-    expect(numbers(fromBottom(1))).toEqual([0, 0, 0, 0])
-  })
-
+describe("fromLeft", () => {
   it("左からは、渡した x より左だけを見せる", () => {
     expect(numbers(fromLeft(250, view))).toEqual([0, 750, 0, 0])
   })
@@ -73,10 +67,10 @@ describe("diagonal", () => {
   })
 })
 
-describe("sweep", () => {
-  it("針が 0 度のときは何も見えず、ひと回りすると mask を外す", () => {
-    expect(sweep(0, { x: 10, y: 20 })).toContain("#000 0deg, transparent 0deg")
-    expect(sweep(360, { x: 10, y: 20 })).toBe("none")
+describe("columns", () => {
+  it("柱ごとの進み具合の高さまで、下から見せる", () => {
+    expect(columns([1, 0.5], view)).toBe("polygon(0px 600px, 0px 0px, 500px 0px, 500px 300px, 1000px 300px, 1000px 600px)")
+    expect(columns([0, 0], view)).toBe("polygon(0px 600px, 0px 600px, 500px 600px, 500px 600px, 1000px 600px, 1000px 600px)")
   })
 })
 

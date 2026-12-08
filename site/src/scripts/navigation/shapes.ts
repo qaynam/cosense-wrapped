@@ -35,11 +35,9 @@ export const shrinkInto = (box: Box, view: Size, t: number, radius: number): str
   return `inset(${px(top)} ${px(right)} ${px(bottom)} ${px(left)} round ${px(radius * t)})`
 }
 
-// 左右の 2 本の縦の線のあいだだけを見せる。括弧を門のように開くときに使う。
+// 左右の 2 本の縦の線のあいだだけを見せる。次の画面を真ん中から左右へ開くときに使う。
 export const between = (left: number, right: number, view: Size): string =>
   `inset(0px ${px(Math.max(0, view.width - right))} 0px ${px(Math.max(0, left))})`
-
-export const fromBottom = (t: number): string => `inset(${Number(((1 - clamp01(t)) * 100).toFixed(3))}% 0% 0% 0%)`
 
 export const fromTop = (t: number): string => `inset(0% 0% ${Number(((1 - clamp01(t)) * 100).toFixed(3))}% 0%)`
 
@@ -63,6 +61,16 @@ export const diagonal = (t: number, view: Size): string => {
   return `polygon(${px(-far)} 0px, ${px(reach - view.height)} 0px, ${px(reach)} ${px(view.height)}, ${px(-far)} ${px(view.height)})`
 }
 
+// 下から伸びる柱を左から並べた形。progress[i] が 1 のとき、i 本目の柱が画面の上まで届く。
+export const columns = (progress: readonly number[], view: Size): string => {
+  const width = view.width / Math.max(1, progress.length)
+  const tops = progress.flatMap((value, index) => {
+    const top = px(view.height * (1 - clamp01(value)))
+    return [`${px(index * width)} ${top}`, `${px((index + 1) * width)} ${top}`]
+  })
+  return `polygon(0px ${px(view.height)}, ${tops.join(", ")}, ${px(view.width)} ${px(view.height)})`
+}
+
 // 時計の目盛りと同じ向き (24 本、15 度ごと、0 時の目盛りは真上から 7.5 度) に、幅 degrees の筋を並べた mask。
 // 筋が 15 度まで太ると、すき間がなくなって全体が見える。
 export const rays = (degrees: number, center: { readonly x: number; readonly y: number }): string => {
@@ -70,11 +78,4 @@ export const rays = (degrees: number, center: { readonly x: number; readonly y: 
   const width = Number(Math.max(0, degrees).toFixed(2))
   const start = Number((7.5 - width / 2).toFixed(2))
   return `repeating-conic-gradient(from ${start}deg at ${px(center.x)} ${px(center.y)}, #000 0deg ${width}deg, transparent ${width}deg 15deg)`
-}
-
-// 時計の針が回ったところまでを見せる mask。12 時の向きから時計回りに広がる。
-export const sweep = (degrees: number, center: { readonly x: number; readonly y: number }): string => {
-  if (degrees >= 360) return "none"
-  const angle = Number(Math.max(0, degrees).toFixed(2))
-  return `conic-gradient(from 0deg at ${px(center.x)} ${px(center.y)}, #000 ${angle}deg, transparent ${angle}deg)`
 }

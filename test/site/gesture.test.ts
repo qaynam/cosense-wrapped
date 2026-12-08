@@ -25,7 +25,7 @@ const flick = (startMs: number, direction: 1 | -1 = 1): [number, number][] =>
   Array.from({ length: 90 }, (_, index) => [direction * Math.max(1, 60 * 0.95 ** index), startMs + index * 16])
 
 describe("stepWheel", () => {
-  it("1 回払ったぶんの慣性が続いても、1 画面しか進まない", () => {
+  it("1 回払った分の慣性が続いても、1 画面しか進まない", () => {
     const result = steps(flick(0))
     expect(result.filter((step) => step !== 0)).toEqual([1])
   })

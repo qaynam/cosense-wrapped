@@ -35,6 +35,6 @@ export const argmax = (values: readonly number[]): number =>
   values.reduce((best, value, index) => (value > (values[best] ?? 0) ? index : best), values.some((v) => v > 0) ? 0 : -1)
 
 export const charsLikened = (chars: number): string => {
-  if (chars >= 100_000) return `文庫本 ${(chars / 100_000).toFixed(1)}冊ぶん`
-  return `原稿用紙 ${num(Math.max(1, Math.round(chars / 400)))}枚ぶん`
+  if (chars >= 100_000) return `文庫本 ${(chars / 100_000).toFixed(1)}冊分`
+  return `原稿用紙 ${num(Math.max(1, Math.round(chars / 400)))}枚分`
 }

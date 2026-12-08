@@ -15,12 +15,19 @@ export interface DeckOptions {
   // 画面の中の演出を作る。入るたびに作り直すのは、前の画面から運ばれてくる要素が、入ってきた組によって違うため。
   readonly build: (section: HTMLElement, handed: readonly Element[]) => gsap.core.Timeline
   readonly start: number
+  // 切り替えを始める直前に呼ぶ。出ている見本やカーソルを、ここで消しておかないと、次の画面へ運ぶ写しに入ってしまう。
+  readonly onLeave: () => void
   readonly onChange: (index: number) => void
 }
 
 // 戻るときに、画面の中の演出を巻き戻す長さ (秒)。切り替えより短くして、切り替えが本体に見えるようにする。
 const REWIND = 0.45
+// 切り替えの長さの上限 (秒)。切り替えの途中の入力は捨てるので、これより長いと、次へ送る操作が待たされる。
+// 組ごとの切り替えは、余韻の消え方まで含めると上限を少し越えるものがあるので、越えた分だけ全体を速める。
+const LONGEST = 1.2
 const NARROW = 720
+
+const speedOf = (timeline: gsap.core.Timeline): number => Math.max(1, timeline.duration() / LONGEST)
 
 const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -48,7 +55,7 @@ const rewind = (timeline: gsap.core.Timeline): void => {
   if (timeline.time() > 0) timeline.timeScale(Math.max(1, timeline.time() / REWIND)).reverse()
 }
 
-export const createDeck = ({ sections, build, start, onChange }: DeckOptions): Deck => {
+export const createDeck = ({ sections, build, start, onLeave, onChange }: DeckOptions): Deck => {
   let current = start
   let busy = false
   const layer = createLayer()
@@ -86,6 +93,7 @@ export const createDeck = ({ sections, build, start, onChange }: DeckOptions): D
   const go = (target: number): void => {
     if (busy || target === current || target < 0 || target >= sections.length) return
     busy = true
+    onLeave()
     const from = sections[current]!
     const to = sections[target]!
     builds.get(from)?.pause()
@@ -116,9 +124,10 @@ export const createDeck = ({ sections, build, start, onChange }: DeckOptions): D
       unbuild(to)
       const used = handoff({ from, to, layer, view, phone })
       const entering = rebuild(to, used.handed)
+      const speed = speedOf(used.timeline)
       used.timeline.eventCallback("onComplete", () => settle(from, target, used))
-      used.timeline.time(0.002).play()
-      gsap.delayedCall(used.buildAt, () => void entering.play(0))
+      used.timeline.timeScale(speed).time(0.002).play()
+      gsap.delayedCall(used.buildAt / speed, () => void entering.play(0))
       return
     }
 
@@ -128,7 +137,7 @@ export const createDeck = ({ sections, build, start, onChange }: DeckOptions): D
     const used = handoff({ from: to, to: from, layer, view, phone })
     const leaving = rebuild(from, used.handed).progress(1)
     used.timeline.eventCallback("onReverseComplete", () => settle(from, target, used))
-    used.timeline.progress(1).reverse()
+    used.timeline.timeScale(speedOf(used.timeline)).progress(1).reverse()
     rewind(leaving)
   }
 

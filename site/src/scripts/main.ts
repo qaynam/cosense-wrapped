@@ -32,7 +32,7 @@ const render = (root: HTMLElement, slides: readonly Slide[], data: WrappedData):
     )
     .join("")
   if (data.demo) document.querySelector("[data-demo]")?.removeAttribute("hidden")
-  // 行の中のリンクは Cosense のページを指す。同じタブで開くと、ふりかえりの途中から戻れなくなる。
+  // 行の中のリンクは Cosense のページを指す。同じタブで開くと、振り返りの途中から戻れなくなる。
   for (const anchor of root.querySelectorAll<HTMLAnchorElement>(".rendered a[href]")) {
     anchor.target = "_blank"
     anchor.rel = "noopener noreferrer"
@@ -103,10 +103,8 @@ const main = async (): Promise<void> => {
     sections,
     build: (section, handed) => (section.id === "intro" ? buildIntro(section) : buildTimeline(section, handed)),
     start,
-    onChange: (index) => {
-      live.reset()
-      showChrome(index)
-    },
+    onLeave: live.reset,
+    onChange: showChrome,
   })
   showChrome(start)
   attachInputs(deck, root, live.holding)

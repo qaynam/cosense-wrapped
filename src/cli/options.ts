@@ -25,14 +25,14 @@ export interface Options {
   readonly origin: string
 }
 
-export const helpText = (cacheRoot: string): string => `cosense-wrapped — 1年ぶんの、自分の Cosense のふりかえり
+export const helpText = (cacheRoot: string): string => `cosense-wrapped — 1年分の、自分の Cosense の振り返り
 
 使い方:
   cosense-wrapped [year] [pat] [options]
   cosense-wrapped --demo
 
 引数:
-  year   ふりかえる年。省くと今年
+  year   振り返る年。省くと今年
   pat    Cosense の Personal Access Token。省くと環境変数 COSENSE_PAT、
          それも無ければ端末で入力する（入力は表示しない）。
          発行: https://scrapbox.io/settings/personal-access-tokens
@@ -85,7 +85,7 @@ export const parseOptions = (argv: readonly string[], thisYear: number): Either.
   const year = positionals[0] === undefined ? thisYear : Number(positionals[0])
   // 受け取った値を文に入れないのは、年の代わりにトークンを渡されることがあるため。
   if (!Number.isInteger(year) || year < 2008 || year > thisYear) {
-    return fail(`1つ目の引数には、ふりかえる年を 2008 から ${thisYear} までの数で渡してください。`)
+    return fail(`1つ目の引数には、振り返る年を 2008 から ${thisYear} までの数で渡してください。`)
   }
   const intervalMs = Number(values.interval)
   if (!Number.isFinite(intervalMs) || intervalMs < 200) return fail("--interval は 200 以上の数（ミリ秒）で渡してください。")

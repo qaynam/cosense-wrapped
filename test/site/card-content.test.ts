@@ -31,13 +31,13 @@ describe("cardContent", () => {
     for (const name of names) expect(text).not.toContain(name)
   })
 
-  it("既定でも、書いた日・行・最長の連続・いちばん書いた月と曜日の数字は入る", () => {
+  it("既定でも、書いた日・行・最長の連続・一番書いた月と曜日の数字は入る", () => {
     const stats = cardContent(data, DEFAULT_CARD_OPTIONS).stats
     const value = (label: string) => stats.find((stat) => stat.label === label)?.value
     expect(value("書いた日")).toBe(data.totals.activeDays.toLocaleString("ja-JP"))
     expect(value("書いた行")).toBe(data.totals.lines.toLocaleString("ja-JP"))
     expect(value("最長の連続")).toBe(String(data.longestStreak?.days ?? 0))
-    expect(value("いちばん書いた月")).toMatch(/^\d{1,2}$/)
+    expect(value("一番書いた月")).toMatch(/^\d{1,2}$/)
     expect(value("よく書いた曜日")).toMatch(/^[日月火水木金土]$/)
   })
 
@@ -50,7 +50,7 @@ describe("cardContent", () => {
   it("話題とページの名前を入れると選んだときだけ、話題・つながりの中心・プロジェクトが入る", () => {
     const content = cardContent(data, { ...DEFAULT_CARD_OPTIONS, includeTitles: true })
     expect(content.person).toBeNull()
-    expect(content.titles.map((title) => title.label)).toEqual(["よく書いた話題", "つながりの中心", "いちばん書いたプロジェクト"])
+    expect(content.titles.map((title) => title.label)).toEqual(["よく書いた話題", "つながりの中心", "一番書いたプロジェクト"])
     expect(everyText(content.titles)).toContain(data.projects[0]!.item)
   })
 })

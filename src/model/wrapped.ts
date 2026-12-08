@@ -10,6 +10,12 @@ export interface PageRef {
   readonly url: string
 }
 
+// ページの冒頭の 1 行。リンクにマウスを載せたときの Cosense の見本のように、字下げごと見せる。
+export interface PreviewLine {
+  readonly text: string
+  readonly indent: number
+}
+
 export interface Ranked<T> {
   readonly item: T
   readonly count: number
@@ -91,11 +97,11 @@ export interface WrappedData {
   readonly topPages: readonly Ranked<PageRef>[]
   readonly newPages: readonly PageRef[]
   readonly topics: readonly Topic[]
-  // 「その年にいちばんリンクされた」の代わり。リンクを張った日時は Cosense に残らないので、
+  // 「その年に一番リンクされた」の代わり。リンクを張った日時は Cosense に残らないので、
   // その年に書き換えられたページからのリンクを数えている。
   readonly mostLinked: readonly (Ranked<PageRef> & { readonly linkedFromCount: number })[]
-  // 「自分がいちばん見た」の代わり。自分が見た回数は Cosense に残らないので、全員の閲覧数で並べている。
-  readonly mostViewed: readonly Ranked<PageRef>[]
+  // 「自分が一番見た」の代わり。自分が見た回数は Cosense に残らないので、全員の閲覧数で並べている。
+  readonly mostViewed: readonly (Ranked<PageRef> & { readonly preview: readonly PreviewLine[] })[]
   readonly discussions: {
     readonly count: number
     readonly pages: readonly (Ranked<PageRef> & { readonly people: number })[]

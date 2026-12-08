@@ -4,7 +4,16 @@ import { toHtml } from "@cosense-toolbox/parser/html"
 
 import type { PageKey, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
 import { pageKey } from "../model/source.js"
-import type { NotationCounts, PageRef, Ranked, ScriptRef, Topic, WrappedData, WrittenLine } from "../model/wrapped.js"
+import type {
+  NotationCounts,
+  PageRef,
+  PreviewLine,
+  Ranked,
+  ScriptRef,
+  Topic,
+  WrappedData,
+  WrittenLine,
+} from "../model/wrapped.js"
 import { argmax, histogram, longestRun, maxBy, minBy, sum, tally, topEntries, uniqueBy } from "./tally.js"
 import { daysInYear, isoDateOfDayIndex, type LocalDate, localDate } from "./time.js"
 
@@ -59,7 +68,7 @@ const rolesOf = (page: Page): ReadonlyMap<number, LineRole> => new Map(page.chil
 const descendants = (nodes: readonly InlineNode[]): InlineNode[] =>
   nodes.flatMap((node) => (node.type === "decoration" ? [node, ...descendants(node.children)] : [node]))
 
-// 画像や動画の行は「書いた一行」として見せても言葉が無いので、最初・最後・いちばん長い一行から外す。
+// 画像や動画の行は「書いた一行」として見せても言葉が無いので、最初・最後・一番長い一行から外す。
 const MEDIA = new Set<InlineNode["type"]>(["image", "video", "audio", "embed"])
 
 const isScriptFile = (fileName: string): ScriptRef["kind"] | null =>
@@ -233,6 +242,21 @@ const writtenLine = (origin: string, entry: MyLine | null): WrittenLine | null =
 
 // 選ぶ数は、背景に流したときに同じ行が何度も回ってこない程度。均等に選ぶのは、たくさん書いた月の行ばかりにならないようにするため。
 const SNIPPETS = 40
+const PREVIEW_LINES = 6
+const PREVIEW_CHARS = 48
+
+// タイトルの行を除いた冒頭の行。空の行は見本にしても何も見えないので飛ばす。
+export const previewOf = (page: SourcePage): PreviewLine[] =>
+  page.lines
+    .slice(1)
+    .map((line) => {
+      const indent = /^[ \t\u3000]*/.exec(line.text)?.[0].length ?? 0
+      const chars = [...line.text.slice(indent).trimEnd()]
+      return { text: chars.length > PREVIEW_CHARS ? `${chars.slice(0, PREVIEW_CHARS - 1).join("")}…` : chars.join(""), indent }
+    })
+    .filter((line) => line.text !== "")
+    .slice(0, PREVIEW_LINES)
+
 const SNIPPET_CHARS = 36
 const SNIPPET_MIN_CHARS = 6
 
@@ -336,7 +360,7 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
   const mostViewed = viewedPool
     .toSorted((a, b) => b.views - a.views)
     .slice(0, 5)
-    .map((page) => ({ item: pageRef(origin, page), count: page.views }))
+    .map((page) => ({ item: pageRef(origin, page), count: page.views, preview: previewOf(page) }))
 
   const newPages = input.pages
     .filter((page) => page.creatorId === me.id && localDate(page.created, timeZone).year === year)

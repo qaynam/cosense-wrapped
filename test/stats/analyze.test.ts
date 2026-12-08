@@ -176,6 +176,27 @@ describe("buildWrapped", () => {
     expect(linkCandidates(pages, ME, 2026, TZ).map((entry) => entry.title)).toEqual(["notes"])
   })
 
+  it("読まれたページに、タイトルを除いた冒頭の行を字下げごと付ける", () => {
+    const pages = [
+      page({
+        title: "notes",
+        views: 40,
+        lines: [
+          line("notes", "2026-02-01T10:00:00"),
+          line("", "2026-02-01T10:00:00"),
+          line("最初の行", "2026-02-01T10:00:00"),
+          line("  字下げした行", "2026-02-01T10:00:00"),
+          line("長".repeat(60), "2026-02-01T10:00:00"),
+        ],
+      }),
+    ]
+    expect(buildWrapped(input(pages)).mostViewed[0]?.preview).toEqual([
+      { text: "最初の行", indent: 0 },
+      { text: "字下げした行", indent: 2 },
+      { text: `${"長".repeat(47)}…`, indent: 0 },
+    ])
+  })
+
   it("一番長い行を、parser の HTML にして返す", () => {
     const data = buildWrapped(
       input([page({ title: "長い", lines: [line("長い", "2026-07-01T10:00:00"), line("[* 太字] と [リンク]", "2026-07-01T10:00:00")] })]),

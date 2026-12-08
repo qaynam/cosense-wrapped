@@ -17,6 +17,22 @@ const bracket = (inner: string): string =>
 
 const counter = (value: number): string => `<span data-count="${value}">${num(value)}</span>`
 
+// 桁ごとのリール。並びの 2 番目が答えの数字なので、動かさなければそのまま数字として読める。
+// 先頭に 1 つ上の数字を置くのは、止まるときに少し行き過ぎて戻ったとき、上の札がのぞくようにするため。
+// 右の桁ほど札を多くして、速く回して見せる。
+const reel = (value: number): string => {
+  let column = 0
+  const cells = [...num(value)].map((char) => {
+    if (!/\d/.test(char)) return `<span class="reel-sep">${char}</span>`
+    const digit = Number(char)
+    const count = 16 + column * 6
+    column += 1
+    const strip = Array.from({ length: count }, (_, index) => `<span>${(digit + 11 - index) % 10}</span>`).join("")
+    return `<span class="reel"><span class="reel-face">${char}</span><span class="reel-strip">${strip}</span></span>`
+  })
+  return `<span class="reels" data-reel role="img" aria-label="${num(value)}"><span aria-hidden="true">${cells.join("")}</span></span><span class="reel-caret" aria-hidden="true"></span>`
+}
+
 const external = (ref: PageRef, inner: string, className = ""): string =>
   `<a class="${className}" href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
 
@@ -107,7 +123,7 @@ const intro = (d: WrappedData): Slide => {
       <div class="intro">
         <p class="intro-who">${userIcon(d, "l")}<span>${esc(d.user.displayName)}</span></p>
         <h1 class="intro-year"><span class="intro-br">[</span>${d.year}<span class="intro-br">]</span></h1>
-        <p class="intro-lede">あなたの 1年を、Cosense でふりかえる。</p>
+        <p class="intro-lede">あなたの 1年を、Cosense で振り返る。</p>
         <p class="scroll-hint">スクロールかタップで次へ <span aria-hidden="true">↓</span></p>
       </div>`,
   }
@@ -134,7 +150,7 @@ const characters = (d: WrappedData): Slide => ({
   html: `
     ${flow(d.lineSnippets)}
     <p class="eyebrow" data-a="rise">${d.year}年にあなたが書いた文字数</p>
-    <p class="mega">${bracket(counter(d.totals.chars))}</p>
+    <p class="mega">${bracket(reel(d.totals.chars))}</p>
     <p class="lede" data-a="rise">${esc(charsLikened(d.totals.chars))}</p>
     <ul class="stat-row">
       <li data-a="rise"><b>${counter(d.totals.lines)}</b>行</li>
@@ -193,7 +209,7 @@ const calendar = (d: WrappedData): Slide => {
       <div class="calendar" role="img" aria-label="日ごとに書いた文字の量">${rows}</div>
       <p class="note cal-hint" data-a="rise">${byPointer("マスにマウスを置くと", "マスを長く押すと")}、その日に書いたページが出ます。</p>
       <ul class="stat-row">
-        ${d.topDay ? `<li data-a="rise"><small>いちばん書いた日</small><b>${esc(dayLabel(d.topDay.date))}</b> ${num(d.topDay.chars)}文字</li>` : ""}
+        ${d.topDay ? `<li data-a="rise"><small>一番書いた日</small><b>${esc(dayLabel(d.topDay.date))}</b> ${num(d.topDay.chars)}文字</li>` : ""}
         ${
           d.longestStreak && d.longestStreak.days > 1
             ? `<li data-a="rise"><small>最長の連続</small><b>${num(d.longestStreak.days)}日</b> ${esc(dayLabel(d.longestStreak.start))}〜${esc(dayLabel(d.longestStreak.end))}</li>`
@@ -220,7 +236,7 @@ const rhythm = (d: WrappedData): Slide => {
     id: "rhythm",
     theme: "badge",
     html: `
-      <h2 class="headline" data-a="rise">いちばん書いたのは${bracket(`${month + 1}月`)}、<br>曜日では${bracket(`${weekdayName(weekday)}曜`)}</h2>
+      <h2 class="headline" data-a="rise">一番書いたのは${bracket(`${month + 1}月`)}、<br>曜日では${bracket(`${weekdayName(weekday)}曜`)}</h2>
       <div class="charts">
         <figure><ol class="bars bars-12">${bars(d.charsByMonth, Array.from({ length: 12 }, (_, i) => String(i + 1)), month)}</ol><figcaption>月ごと</figcaption></figure>
         <figure><ol class="bars bars-7">${bars(d.charsByWeekday, ["日", "月", "火", "水", "木", "金", "土"], weekday)}</ol><figcaption>曜日ごと</figcaption></figure>
@@ -236,7 +252,7 @@ const clock = (byHour: readonly number[], top: number): string => {
       const inner = 70
       const outer = inner + 4 + (value / most) * 96
       const [x1, y1, x2, y2] = [Math.cos(angle) * inner, Math.sin(angle) * inner, Math.cos(angle) * outer, Math.sin(angle) * outer]
-      return `<line class="${hour === top ? "spoke spoke-top" : "spoke"}" data-a="draw" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`
+      return `<line class="${hour === top ? "spoke spoke-top" : "spoke"}" data-a="sprout" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`
     })
     .join("")
   const marks = [0, 6, 12, 18]
@@ -256,7 +272,7 @@ const hours = (d: WrappedData): Slide => {
     html: `
       <div class="split">
         <div>
-          <p class="eyebrow" data-a="rise">いちばん書いた時間</p>
+          <p class="eyebrow" data-a="rise">一番書いた時間</p>
           <h2 class="headline headline-hour" data-a="rise">${bracket(`${hour}時台`)}</h2>
           <p class="lede" data-a="rise">${partOfDay(hour)}に筆が進むタイプ。</p>
         </div>
@@ -276,7 +292,7 @@ const topics = (d: WrappedData): Slide | null => {
     id: "topics",
     theme: "paper",
     html: `
-      <p class="eyebrow" data-a="rise">いちばん書いた話題</p>
+      <p class="eyebrow" data-a="rise">一番書いた話題</p>
       ${linkHeadline(top.name, bracket(esc(top.kind === "hashtag" ? `#${top.name}` : top.name)))}
       <p class="lede" data-a="rise">今年 ${num(top.count)}回書いた</p>
       <div class="chips">${chips(d.topics.slice(1), 24, 12)}</div>`,
@@ -288,19 +304,22 @@ const linked = (d: WrappedData): Slide | null => {
   if (top === undefined) return null
   const thisYear = top.count > 0
   const shown = Math.min(thisYear ? top.count : top.linkedFromCount, 14)
-  const satellites = Array.from({ length: shown }, (_, index) => {
+  // 位置は図の幅と高さに対する % で決める。図は画面の形に合わせて横長にも縦長にもなるので、まわりのページもそれに沿って広がる。
+  const spots = Array.from({ length: shown }, (_, index) => {
     const angle = (index / shown) * Math.PI * 2 - Math.PI / 2
-    const radius = index % 2 === 0 ? 150 : 118
-    const [x, y] = [Math.cos(angle) * radius, Math.sin(angle) * radius * 0.78]
-    return `<line class="edge" data-a="draw" x1="0" y1="0" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/><rect class="node" data-a="pop" x="${(x - 14).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="28" height="20" rx="3"/>`
-  }).join("")
+    const radius = index % 2 === 0 ? 1 : 0.78
+    return { x: (50 + Math.cos(angle) * radius * 45).toFixed(1), y: (50 + Math.sin(angle) * radius * 42).toFixed(1) }
+  })
+  const edges = spots.map((spot) => `<line class="edge" data-a="draw" x1="50" y1="50" x2="${spot.x}" y2="${spot.y}"/>`).join("")
+  const nodes = spots.map((spot) => `<span class="node" data-a="pop" style="left:${spot.x}%;top:${spot.y}%"></span>`).join("")
   return {
     id: "linked",
     theme: "blue",
     html: `
-      <p class="eyebrow" data-a="rise">いちばんリンクされた、あなたのページ</p>
+      <p class="eyebrow" data-a="rise">一番リンクされた、あなたのページ</p>
       <div class="graph">
-        <svg viewBox="-200 -150 400 300" aria-hidden="true">${satellites}</svg>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${edges}</svg>
+        <div aria-hidden="true">${nodes}</div>
         ${external(top.item, `<span class="graph-title">${esc(top.item.title)}</span>${projectLabel(top.item.project)}`, "graph-center")}
       </div>
       <p class="lede" data-a="rise">${
@@ -319,21 +338,26 @@ const linked = (d: WrappedData): Slide | null => {
 const viewed = (d: WrappedData): Slide | null => {
   const [top, ...rest] = d.mostViewed
   if (top === undefined) return null
+  // data-preview は d.mostViewed の何番目か。指やマウスを置くと、そのページの冒頭を出す (live.ts)。
   return {
     id: "viewed",
     theme: "lemon",
     html: `
       <div class="split split-wide">
-        <div>
-          <p class="eyebrow" data-a="rise">いちばん読まれた、あなたのページ</p>
+        <div data-preview="0">
+          <p class="eyebrow" data-a="rise">一番読まれた、あなたのページ</p>
           ${linkHeadline(top.item.title, external(top.item, bracket(esc(top.item.title))))}
-          <p class="lede" data-a="rise">${counter(top.count)}回読まれた</p>
+          <p class="lede viewed-count" data-a="rise">${counter(top.count)}回読まれた</p>
         </div>
         <div>
-          <ol class="list" data-a="rise">${rest
+          <ol class="list viewed-list" data-a="rise">${rest
             .slice(0, 4)
-            .map((entry) => `<li>${external(entry.item, esc(entry.item.title))}<span>${num(entry.count)}回</span></li>`)
+            .map(
+              (entry, index) =>
+                `<li data-preview="${index + 1}"><b class="rank">${index + 2}</b>${external(entry.item, esc(entry.item.title))}<span>${num(entry.count)}回</span></li>`,
+            )
             .join("")}</ol>
+          <p class="note" data-a="rise">${byPointer("ページ名にマウスを置くと", "ページ名を長く押すと")}、ページの始めの行が出ます。</p>
           <p class="note" data-a="rise">今年書いたあなたのページの閲覧数です（ページができてからの、全員の合計）。あなた自身が何回見たかは Cosense に記録されないため、代わりにこの数を使っています。</p>
         </div>
       </div>`,
@@ -410,7 +434,8 @@ const scripts = (d: WrappedData): Slide => {
         <figure class="codeblock" data-a="rise"><figcaption>code:made.js</figcaption><ol>${madeLines}</ol></figure>
         <figure class="codeblock" data-a="rise"><figcaption>code:script.js <small>あなたのユーザーページ</small></figcaption><ol>${usedLines}</ol></figure>
       </div>
-      <p class="note" data-a="rise">${side("左", "上")}は、今年あなたが書いた <code>code:*.js</code> と <code>code:*.css</code> です。${side("右", "下")}は、各プロジェクトのあなたのユーザーページにある <code>script.js</code> が読み込んでいるスクリプトです（いま有効になっているかは分かりません）。</p>`,
+      <p class="note" data-a="rise">${side("左", "上")}は、今年あなたが書いた <code>code:*.js</code> と <code>code:*.css</code> です。${side("右", "下")}は、各プロジェクトのあなたのユーザーページにある <code>script.js</code> が読み込んでいるスクリプトです（いま有効になっているかは分かりません）。</p>
+      <p class="note" data-a="rise">${byPointer("コードの行にマウスを置くと", "コードの行を長く押すと")}、エディタのようにカーソルが付いてきます。</p>`,
   }
 }
 
@@ -421,7 +446,7 @@ const projects = (d: WrappedData): Slide | null => {
     id: "projects",
     theme: "paper",
     html: `
-      <h2 class="headline" data-a="rise">いちばん書いたプロジェクトは ${bracket(`/${esc(d.projects[0]!.item)}`)}</h2>
+      <h2 class="headline" data-a="rise">一番書いたプロジェクトは ${bracket(`/${esc(d.projects[0]!.item)}`)}</h2>
       <ol class="hbars">${d.projects
         .slice(0, 8)
         .map(
@@ -483,9 +508,9 @@ const notation = (d: WrappedData): Slide => {
 
 const lines = (d: WrappedData): Slide | null => {
   const entries = [
-    ["今年さいしょの一行", d.firstLine],
-    ["いちばん長い一行", d.longestLine],
-    ["今年さいごの一行", d.lastLine],
+    ["今年最初の一行", d.firstLine],
+    ["一番長い一行", d.longestLine],
+    ["今年最後の一行", d.lastLine],
   ] as const
   const cards = entries
     .filter(([, line]) => line !== null)
@@ -537,7 +562,7 @@ const summary = (d: WrappedData): Slide => {
           ${line(0, `${userIcon(d, "s")} ${link(`${num(d.totals.chars)}文字`)}を書いた`)}
           ${line(1, `${num(d.totals.pages)}ページ、${num(d.totals.projects)}プロジェクト`)}
           ${line(1, `書いた日は ${num(d.totals.activeDays)}日${d.longestStreak && d.longestStreak.days > 1 ? `、<span class="nobr">最長 ${num(d.longestStreak.days)}日連続</span>` : ""}`)}
-          ${month >= 0 ? line(0, `いちばん書いたのは ${link(`${month + 1}月`)}、<span class="nobr">時間なら ${link(`${hour}時台`)}</span>`) : ""}
+          ${month >= 0 ? line(0, `一番書いたのは ${link(`${month + 1}月`)}、<span class="nobr">時間なら ${link(`${hour}時台`)}</span>`) : ""}
           ${topic ? line(0, `よく書いたのは ${link(topic.kind === "hashtag" ? `#${topic.name}` : topic.name)}`) : ""}
           ${d.mostLinked[0] ? line(0, `つながりの中心は ${link(d.mostLinked[0].item.title)}`) : ""}
           ${d.discussions.count > 0 ? line(0, `${num(d.discussions.count)}ページの議論に加わった`) : ""}
@@ -548,6 +573,8 @@ const summary = (d: WrappedData): Slide => {
 }
 
 // ここで描かないのは、canvas はページに置かれてからでないと描けないため (描くのは share.ts)。
+// 選ぶところは、まとめの画面と同じ Cosense のページの形 (題と点の付いた行) にして、右下に置く。
+// details にするのは、たたむと見本の画像を隠さずに全部見られるため。
 const share = (d: WrappedData): Slide => ({
   id: "share",
   theme: "ink",
@@ -556,27 +583,29 @@ const share = (d: WrappedData): Slide => ({
       <figure class="share-preview" data-a="rise">
         <canvas data-card width="1200" height="675" role="img" aria-label="保存する画像の見本"></canvas>
       </figure>
-      <div class="share-controls">
-        <h2 class="headline" data-a="rise">${d.year}年を、1枚に</h2>
-        <fieldset class="share-field" data-a="rise">
-          <legend>サイズ</legend>
-          <label class="choice"><input type="radio" name="card-format" value="landscape" checked> 横 1200×675 <small>X 向け</small></label>
-          <label class="choice"><input type="radio" name="card-format" value="portrait"> 縦 1080×1920 <small>ストーリー向け</small></label>
-        </fieldset>
-        <fieldset class="share-field" data-a="rise">
-          <legend>画像に入れるもの</legend>
-          <label class="choice"><input type="checkbox" data-include="name"> 名前とアイコン</label>
-          <label class="choice"><input type="checkbox" data-include="titles"> 話題・ページ・プロジェクトの名前</label>
-          <p class="share-hint">はじめは数字だけを入れています。非公開のプロジェクトの名前が写らないようにするためです。</p>
-        </fieldset>
-        <div class="share-actions" data-a="rise">
+      <details class="card share-panel" data-a="rise" open>
+        <summary class="card-title">${d.year}年を、1枚に</summary>
+        <ul class="share-lines">
+          <li id="share-size">サイズ</li>
+          <li class="share-group" role="radiogroup" aria-labelledby="share-size">
+            <label class="choice"><input type="radio" name="card-format" value="landscape" checked> 横 1200×675 <small>X 向け</small></label>
+            <label class="choice"><input type="radio" name="card-format" value="portrait"> 縦 1080×1920 <small>ストーリー向け</small></label>
+          </li>
+          <li id="share-include">画像に入れるもの</li>
+          <li class="share-group" role="group" aria-labelledby="share-include">
+            <label class="choice"><input type="checkbox" data-include="name"> 名前とアイコン</label>
+            <label class="choice"><input type="checkbox" data-include="titles"> 話題・ページ・プロジェクトの名前</label>
+            <p class="share-hint">最初は数字だけを入れています。非公開のプロジェクトの名前が写らないようにするためです。</p>
+          </li>
+        </ul>
+        <div class="share-actions">
           <a class="button button-primary" data-save download>画像で保存</a>
           <a class="button" data-post target="_blank" rel="noopener noreferrer">X に投稿</a>
           <button class="button" type="button" data-native-share hidden>画像つきで共有</button>
         </div>
-        <p class="share-hint" data-a="rise">X の投稿画面には画像を自動で添付できません。保存した画像を添えて投稿してください。</p>
-        <p class="outro" data-a="rise"><a href="./about/">集計の方法</a><a href="#intro" data-restart>もう一度見る</a></p>
-      </div>
+        <p class="share-hint">X の投稿画面には画像を自動で添付できません。保存した画像を添えて投稿してください。</p>
+        <p class="outro"><a href="./about/">集計の方法</a><a href="#intro" data-restart>もう一度見る</a></p>
+      </details>
     </div>`,
 })
 

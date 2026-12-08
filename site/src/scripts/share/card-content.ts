@@ -54,7 +54,7 @@ export const cardContent = (d: WrappedData, options: CardOptions): CardContent =
       { label: "書いた行", value: count(d.totals.lines), unit: "行" },
       { label: "書いた文字", value: count(d.totals.chars), unit: "文字" },
       { label: "書いたページ", value: count(d.totals.pages), unit: "ページ" },
-      { label: "いちばん書いた月", value: month < 0 ? "-" : String(month + 1), unit: "月" },
+      { label: "一番書いた月", value: month < 0 ? "-" : String(month + 1), unit: "月" },
       { label: "よく書いた曜日", value: weekday < 0 ? "-" : WEEKDAYS[weekday]!, unit: "曜" },
       { label: "よく書いた時間", value: hour < 0 ? "-" : String(hour), unit: "時台" },
     ],
@@ -65,7 +65,7 @@ export const cardContent = (d: WrappedData, options: CardOptions): CardContent =
       ? [
           ...(topic ? [{ label: "よく書いた話題", value: topic.kind === "hashtag" ? `#${topic.name}` : topic.name }] : []),
           ...(linked ? [{ label: "つながりの中心", value: linked.item.title }] : []),
-          ...(project ? [{ label: "いちばん書いたプロジェクト", value: `/${project.item}` }] : []),
+          ...(project ? [{ label: "一番書いたプロジェクト", value: `/${project.item}` }] : []),
         ]
       : [],
     hashtag: HASHTAG,

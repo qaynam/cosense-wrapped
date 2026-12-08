@@ -34,7 +34,7 @@ export interface Paint {
   readonly bold: (text: string) => string
 }
 
-// 色を Cosense の画面から取ったのは、端末の表示でも何のツールか分かるようにするため (リンクの青、名札の朱、ふりかえりの黄色)。
+// 色を Cosense の画面から取ったのは、端末の表示でも何のツールか分かるようにするため (リンクの青、名札の朱、振り返りの黄色)。
 const TRUECOLOR = { link: "38;2;98;140;255", year: "38;2;255;228;92", done: "38;2;47;174;128", warn: "38;2;255;160;140" }
 const BASIC = { link: "94", year: "93", done: "32", warn: "91" }
 

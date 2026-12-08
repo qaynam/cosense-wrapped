@@ -10,7 +10,7 @@ describe("partOfDay", () => {
 
 describe("charsLikened", () => {
   it("10万文字未満は原稿用紙の枚数、それ以上は文庫本の冊数にし、数字と単位を離さない", () => {
-    expect(charsLikened(57_079)).toBe("原稿用紙 143枚ぶん")
-    expect(charsLikened(1_733_763)).toBe("文庫本 17.3冊ぶん")
+    expect(charsLikened(57_079)).toBe("原稿用紙 143枚分")
+    expect(charsLikened(1_733_763)).toBe("文庫本 17.3冊分")
   })
 })

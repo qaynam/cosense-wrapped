@@ -180,6 +180,73 @@ body {
 }
 
 /*
+ * 桁のリール。.reel-face は桁の幅と行の高さを決めるだけで見せず、上に重ねた .reel-strip の札を見せる。
+ * .reels を overflow で切るのは、幅を 0 から広げて「[|]」から数字が出てくるようにするため。上下に余白を足して、字の上下は切らない。
+ */
+.reels {
+  display: inline-flex;
+  overflow: hidden;
+  padding-block: 0.1em;
+  margin-block: -0.1em;
+  vertical-align: bottom;
+}
+
+.reels > span {
+  display: inline-flex;
+}
+
+.reel {
+  position: relative;
+  clip-path: inset(0);
+}
+
+.reel-face {
+  display: block;
+  line-height: 1;
+  visibility: hidden;
+}
+
+.reel-sep {
+  line-height: 1;
+}
+
+.reel-strip {
+  position: absolute;
+  top: -1em;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+  text-align: center;
+}
+
+.reel-strip > span {
+  height: 1em;
+}
+
+/* 数字のリンクでは、カーソルを括弧の内側に置く。編集中の Cosense で、リンクの中に文字を打っているところに見せるため。 */
+.mega .br::after {
+  content: none;
+}
+
+.mega .br-text {
+  display: inline-flex;
+  align-items: center;
+}
+
+.reel-caret {
+  align-self: center;
+  width: 0.05em;
+  min-width: 2px;
+  height: 0.78em;
+  margin-left: 0.03em;
+  background: var(--br);
+  opacity: calc(1 - var(--view));
+  animation: caret 1.06s steps(1) infinite;
+}
+
+/*
  * 数字を包む Cosense のリンクの記法。編集中の行のように括弧とカーソルが見えていて、
  * main.ts が --view を 1 にすると括弧が畳まれ、下線の付いたリンクの見た目になる。
  */
@@ -773,10 +840,11 @@ body {
   margin-inline: auto;
 }
 
+/* 図を画面いっぱいに大きく置く。高さは、上下の文を残した分だけ取る。横長の画面では図も横に長くなる。 */
 .graph {
   position: relative;
-  width: min(100%, 560px);
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: clamp(240px, calc(100dvh - 340px), 640px);
   margin: 0 auto;
 }
 
@@ -785,23 +853,38 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 
+/* 図は縦と横で違う倍率で伸びるので、線の太さは伸ばさない。 */
 .edge {
   stroke: rgb(255 255 255 / 70%);
   stroke-width: 2;
+  vector-effect: non-scaling-stroke;
 }
 
+/* まわりのページは、題と本文の行が見える小さなページのカードにする。 */
 .node {
-  fill: var(--paper);
+  --node-w: clamp(40px, 5.6vw, 76px);
+  position: absolute;
+  width: var(--node-w);
+  height: calc(var(--node-w) * 0.7);
+  margin: calc(var(--node-w) * -0.35) 0 0 calc(var(--node-w) / -2);
+  background:
+    linear-gradient(rgb(0 0 0 / 55%), rgb(0 0 0 / 55%)) 14% 22% / 62% 9% no-repeat,
+    linear-gradient(rgb(0 0 0 / 16%), rgb(0 0 0 / 16%)) 14% 50% / 72% 7% no-repeat,
+    linear-gradient(rgb(0 0 0 / 16%), rgb(0 0 0 / 16%)) 14% 72% / 48% 7% no-repeat,
+    var(--paper);
+  border-radius: 4px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 18%);
 }
 
 .graph-center {
   position: absolute;
   top: 50%;
   left: 50%;
-  max-width: 62%;
-  padding: 14px 18px;
+  max-width: min(52%, 540px);
+  padding: clamp(14px, 2.2vw, 28px) clamp(18px, 3vw, 40px);
   color: var(--ink);
   text-align: center;
   text-decoration: none;
@@ -814,12 +897,147 @@ body {
 
 .graph-title {
   display: block;
-  font-size: clamp(1.05rem, 3vw, 1.55rem);
+  font-size: clamp(1.15rem, 3.2vw, 2.5rem);
   font-weight: 800;
   line-height: 1.3;
 }
 
+#linked .lede {
+  font-size: clamp(1.3rem, 2.8vw, 2.2rem);
+  font-weight: 800;
+}
+
 /* ---------- 読まれたページ ---------- */
+
+/* 一覧を見出しと同じくらい目立たせる。順位の数字を大きく置き、行の文字も大きくする。
+ * .list の決まりより後ろにあっても勝つように、.list.viewed-list と重ねて書く。 */
+@media (width >= 720px) {
+  #viewed .split-wide {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+
+#viewed .headline {
+  font-size: clamp(2.2rem, 5.4vw, 4.6rem);
+}
+
+.viewed-count {
+  font-size: clamp(1.3rem, 2.6vw, 2.1rem);
+  font-weight: 800;
+}
+
+.list.viewed-list {
+  max-width: none;
+  margin: 0 0 0.6em;
+}
+
+.list.viewed-list li {
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0.5em;
+  padding: 0.42em 0;
+  font-size: clamp(1.2rem, 2.7vw, 2.15rem);
+  line-height: 1.25;
+  border-bottom: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.viewed-list .rank {
+  flex: none;
+  width: 0.9em;
+  font-family: var(--font-display);
+  font-size: 1.5em;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.9;
+  opacity: 0.3;
+}
+
+.list.viewed-list a {
+  flex: 1;
+}
+
+.list.viewed-list span {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: 0.62em;
+  font-weight: 800;
+  opacity: 0.75;
+}
+
+.viewed-list li.is-peeked a,
+[data-preview].is-peeked .br-text {
+  text-decoration: underline;
+}
+
+/* 長く押したときに、ブラウザのリンクのメニューを出さない。出すと、ページの始めの行が隠れる。 */
+[data-preview] a {
+  -webkit-touch-callout: none;
+}
+
+/* リンクにマウスを置いたときに Cosense が出す見本に似せた、ページの始めの行のカード。 */
+.page-peek {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: min(380px, calc(100vw - 20px));
+  padding: 14px 18px 16px;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity 0.2s ease-out,
+    translate 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.page-peek.is-shown {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.page-peek .card-title {
+  margin: 0 0 0.4em;
+  font-size: 1.1rem;
+}
+
+.page-peek ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  list-style: none;
+}
+
+/* 字下げした行だけに点を打つ。Cosense のページも、字下げの無い行には点が無い。 */
+.page-peek li {
+  position: relative;
+  padding-left: calc(var(--indent) * 1.3em);
+  overflow-wrap: anywhere;
+}
+
+.page-peek li[data-bullet]::before {
+  content: "";
+  position: absolute;
+  top: 0.68em;
+  left: calc((var(--indent) - 1) * 1.3em + 0.45em);
+  width: 5px;
+  height: 5px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.page-peek .pv-link {
+  color: var(--link);
+}
+
+.page-peek-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
 
 /* 見出しと並びを左右に分ける。縦に積むと左の 3 分の 1 だけに寄り、右が空く。 */
 .split-wide {
@@ -995,9 +1213,27 @@ body {
 }
 
 .codeblock li {
+  position: relative;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border-radius: 3px;
+  transition: background-color 0.2s ease-out;
+}
+
+/* 指やマウスのある行を、エディタの今の行のように明るくする。 */
+.codeblock li.is-current {
+  background: rgb(255 255 255 / 9%);
+}
+
+.code-caret {
+  position: absolute;
+  top: 0.1em;
+  bottom: 0.1em;
+  width: 2px;
+  background: var(--lemon);
+  pointer-events: none;
+  animation: caret 1.06s steps(1) infinite;
 }
 
 .codeblock a {
@@ -1197,7 +1433,7 @@ body {
   padding-top: 0.8em;
 }
 
-/* いちばん長い一行は数百文字のこともある。全部出すと 1 枚の画面に入らないので、6 行で切る。 */
+/* 一番長い一行は数百文字のこともある。全部出すと 1 枚の画面に入らないので、6 行で切る。 */
 .line-card .rendered {
   max-height: 10.5em;
   overflow: hidden;
@@ -1353,11 +1589,15 @@ body {
 
 /* ---------- 画像で保存 ---------- */
 
+/* 見本の画像を画面いっぱいに出す。選ぶところ (.share-panel) は、画面の右下に重ねる。 */
+#share .slide-inner {
+  position: static;
+  width: 100%;
+}
+
 .share {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: clamp(20px, 4vw, 48px);
-  align-items: center;
+  place-items: center;
 }
 
 .share-preview {
@@ -1368,7 +1608,7 @@ body {
 
 .share-preview canvas {
   display: block;
-  width: 100%;
+  width: min(100%, calc((100dvh - 150px) * 16 / 9));
   height: auto;
   border-radius: 8px;
   box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
@@ -1378,25 +1618,81 @@ body {
 .share[data-format="portrait"] .share-preview canvas {
   width: auto;
   max-width: 100%;
-  height: min(64vh, 620px);
+  height: calc(100dvh - 150px);
 }
 
-.share-controls .headline {
-  font-size: clamp(1.7rem, 3.6vw, 2.6rem);
+/* 右下の端は、画面を送るボタンの上に空けておく。 */
+.share-panel {
+  position: absolute;
+  right: clamp(12px, 2vw, 28px);
+  bottom: 70px;
+  z-index: 3;
+  width: min(372px, calc(100% - 24px));
+  max-height: calc(100dvh - 150px);
+  overflow: auto;
+  padding: 16px 18px 14px;
+  text-align: left;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 35%);
 }
 
-.share-field {
-  margin: 0 0 16px;
+.share-panel > summary {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 1.15rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.share-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.share-panel > summary::after {
+  content: "";
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: translateY(-0.15em) rotate(45deg);
+}
+
+.share-panel:not([open]) > summary::after {
+  transform: translateY(0.15em) rotate(-135deg);
+}
+
+.share-lines {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 0;
   padding: 0;
-  border: 0;
+  font-size: 0.95rem;
+  list-style: none;
 }
 
-.share-field legend {
-  margin-bottom: 6px;
-  padding: 0;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  opacity: 0.75;
+/* まとめの画面と同じく、行の頭に点を打つ。字下げした行では、点の代わりに選ぶボタンを置く。 */
+.share-lines > li:not(.share-group) {
+  position: relative;
+  padding-left: 1.2em;
+  font-weight: 700;
+}
+
+.share-lines > li:not(.share-group)::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 0.35em;
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.share-group {
+  padding-left: 1.5em;
 }
 
 .choice {
@@ -1404,33 +1700,45 @@ body {
   gap: 0.55em;
   align-items: baseline;
   padding: 3px 0;
-  font-weight: 700;
   cursor: pointer;
 }
 
 .choice input {
-  accent-color: var(--lemon);
+  accent-color: var(--link);
   transform: translateY(1px);
 }
 
 .choice small {
-  font-weight: 400;
-  opacity: 0.7;
+  opacity: 0.65;
 }
 
 .share-hint {
-  margin: 6px 0 0;
-  font-size: 0.85rem;
+  margin: 4px 0 0;
+  font-size: 0.78rem;
   line-height: 1.6;
-  opacity: 0.72;
+  opacity: 0.7;
   word-break: auto-phrase;
 }
 
 .share-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.share-panel .button {
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--ink);
+}
+
+.share-panel .button:hover {
+  background: rgb(0 0 0 / 6%);
+}
+
+.share-panel .button-primary:hover {
+  background: #fff07f;
 }
 
 .button {
@@ -1476,6 +1784,15 @@ body {
 .outro a {
   font-weight: 800;
   color: inherit;
+}
+
+.share-panel .outro {
+  margin-top: 12px;
+}
+
+.share-panel .outro a {
+  color: var(--link);
+  text-decoration: none;
 }
 
 /* ---------- 画面の上と隅 ---------- */
@@ -1669,16 +1986,21 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .share {
-    gap: 14px;
+  /* 狭い画面では、見本を上に置き、選ぶところを下の端いっぱいに出す。 */
+  #share {
+    place-items: start center;
   }
 
   .share[data-format="portrait"] .share-preview canvas {
-    height: 34vh;
+    height: 36dvh;
   }
 
-  .share-controls .headline {
-    margin-bottom: 0.3em;
+  .share-panel {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+    max-height: 56dvh;
   }
 
   .button {
