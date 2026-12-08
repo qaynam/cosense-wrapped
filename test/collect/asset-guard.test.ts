@@ -48,6 +48,31 @@ describe("isPublicAddress", () => {
     for (const address of inside) expect(isPublicAddress(address), address).toBe(false)
   })
 
+  it("IPv4 を中に持つ IPv6 は、中の IPv4 がこの端末や同じネットワークなら断る", () => {
+    const inside = [
+      // IPv4 互換アドレス (::/96) は、中の IPv4 によらず断る
+      "::127.0.0.1",
+      "::7f00:1",
+      "::93.184.216.34",
+      // NAT64 (64:ff9b::/96)
+      "64:ff9b::127.0.0.1",
+      "64:ff9b::a00:1",
+      "64:ff9b::c0a8:101",
+      "64:ff9b::a9fe:a9fe",
+      // 6to4 (2002::/16)
+      "2002:7f00:1::",
+      "2002:c0a8:101::1",
+      "2002:a00:1:1::1",
+    ]
+    for (const address of inside) expect(isPublicAddress(address), address).toBe(false)
+  })
+
+  it("NAT64 と 6to4 で、中の IPv4 が外のアドレスなら通す (IPv6 だけのネットワークでも画像を読めるように)", () => {
+    expect(isPublicAddress("64:ff9b::5db8:d822")).toBe(true)
+    expect(isPublicAddress("64:ff9b::93.184.216.34")).toBe(true)
+    expect(isPublicAddress("2002:5db8:d822::1")).toBe(true)
+  })
+
   it("外のアドレスはそのまま通す", () => {
     expect(isPublicAddress("93.184.216.34")).toBe(true)
     expect(isPublicAddress("2606:2800:220:1::1")).toBe(true)
@@ -67,6 +92,10 @@ describe("assetRefusal", () => {
   it("この端末や同じネットワークの中を指す URL は、名前で書かれていても読みにいかない", async () => {
     expect(await assetRefusal("https://127.0.0.1/a.png")).not.toBeNull()
     expect(await assetRefusal("https://[::1]/a.png")).not.toBeNull()
+    expect(await assetRefusal("https://[::127.0.0.1]/a.png")).not.toBeNull()
+    expect(await assetRefusal("https://[64:ff9b::127.0.0.1]/a.png")).not.toBeNull()
+    expect(await assetRefusal("https://[2002:7f00:1::1]/a.png")).not.toBeNull()
+    expect(await assetRefusal("https://nat64.example/a.png", resolvesTo("64:ff9b::a00:1"))).not.toBeNull()
     expect(await assetRefusal("https://router.example/a.png", resolvesTo("192.168.0.1"))).not.toBeNull()
     expect(await assetRefusal("https://mixed.example/a.png", resolvesTo("93.184.216.34", "10.0.0.1"))).not.toBeNull()
     expect(await assetRefusal("https://nowhere.example/a.png", resolvesTo())).not.toBeNull()

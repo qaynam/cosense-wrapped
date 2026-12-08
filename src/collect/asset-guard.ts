@@ -23,8 +23,8 @@ for (const [network, prefix] of [
   PRIVATE.addSubnet(network, prefix, "ipv4")
 }
 for (const [network, prefix] of [
-  ["::", 128],
-  ["::1", 128],
+  // IPv4 互換アドレス (::127.0.0.1 など)。使われなくなった書き方なので、範囲ごと断る。:: と ::1 もこの中にある。
+  ["::", 96],
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
@@ -33,10 +33,41 @@ for (const [network, prefix] of [
 }
 // ::ffff:127.0.0.1 のような IPv4 を包んだ IPv6 は、BlockList が IPv4 の範囲で確かめるので、別に足さない。
 
+// IPv6 を 16 ビットずつ 8 つに分ける。isIP で IPv6 と分かったものだけを渡す。
+const ipv6Groups = (address: string): number[] => {
+  const text = address
+    .replace(/%.*$/, "")
+    .replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_, a, b, c, d) =>
+      [(Number(a) << 8) | Number(b), (Number(c) << 8) | Number(d)].map((group) => group.toString(16)).join(":"),
+    )
+  const [head, tail] = text.split("::") as [string, string | undefined]
+  const parse = (part: string | undefined) => (part === undefined || part === "" ? [] : part.split(":").map((group) => parseInt(group, 16)))
+  const front = parse(head)
+  const back = parse(tail)
+  return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back]
+}
+
+const ipv4Of = (high: number, low: number): string => [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".")
+
+// 変換の仕組みで IPv4 へ届く IPv6 から、中の IPv4 を取り出す。NAT64 (64:ff9b::/96) と 6to4 (2002::/16)。
+// 範囲ごと断らずに中の IPv4 で確かめるのは、IPv6 だけのネットワーク (DNS64) では、
+// IPv4 だけのサーバーの名前がどれも 64:ff9b::/96 のアドレスで返ってくるため。
+const embeddedIpv4 = (address: string): string | null => {
+  const groups = ipv6Groups(address)
+  if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((group) => group === 0)) {
+    return ipv4Of(groups[6]!, groups[7]!)
+  }
+  if (groups[0] === 0x2002) return ipv4Of(groups[1]!, groups[2]!)
+  return null
+}
+
 export const isPublicAddress = (address: string): boolean => {
   const family = isIP(address)
   if (family === 0) return false
-  return !PRIVATE.check(address, family === 4 ? "ipv4" : "ipv6")
+  if (family === 4) return !PRIVATE.check(address, "ipv4")
+  const inner = embeddedIpv4(address)
+  if (inner !== null && !isPublicAddress(inner)) return false
+  return !PRIVATE.check(address, "ipv6")
 }
 
 export type ResolveHost = (host: string) => Promise<readonly string[]>
