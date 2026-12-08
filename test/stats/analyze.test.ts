@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { SourceLine, SourcePage, WrappedInput } from "../../src/model/source.js"
-import { buildWrapped, charsOf, iconKey, linkCandidates, quotedIcons } from "../../src/stats/analyze.js"
+import { buildWrapped, charsOf, coauthorIcons, iconKey, linkCandidates, quotedIcons } from "../../src/stats/analyze.js"
 import { demoInput } from "../../src/stats/demo.js"
 
 const ME = { id: "me-0001", name: "example-user", displayName: "Example", photoDataUrl: null }
@@ -38,7 +38,7 @@ const input = (pages: SourcePage[], extra: Partial<WrappedInput> = {}): WrappedI
   pages,
   linksFromThisYear: {},
   userPages: [],
-  displayNames: {},
+  people: {},
   iconImages: {},
   projectSizes: {},
   ...extra,
@@ -269,6 +269,41 @@ describe("buildWrapped", () => {
     ])
   })
 
+  it("一緒に書いた人に、その人と一番多くのページを一緒に書いたプロジェクトのアイコンを付け、無ければ null にする", () => {
+    const third = "other-0003"
+    const shared = (project: string, title: string, others: readonly string[]): SourcePage =>
+      page({
+        project,
+        title,
+        lines: [line(title, "2026-05-01T10:00:00"), ...others.map((id) => line("ほかの人の行", "2026-05-02T10:00:00", id))],
+      })
+    const pages = [
+      shared("sample-project", "a", [OTHER]),
+      shared("other-project", "b", [OTHER, third]),
+      shared("other-project", "c", [OTHER]),
+    ]
+    const people = {
+      [OTHER]: { name: "other-user", displayName: "Other" },
+      [third]: { name: "third-user", displayName: "Third" },
+    }
+    const image = "data:image/png;base64,AAAA"
+    expect(coauthorIcons(pages, ME, 2026, TZ, people)).toEqual([
+      { project: "other-project", user: "other-user" },
+      { project: "other-project", user: "third-user" },
+    ])
+    const data = buildWrapped(input(pages, { people, iconImages: { [iconKey("other-project", "other-user")]: image } }))
+    expect(data.coauthors).toEqual([
+      { item: "Other", count: 3, icon: image },
+      { item: "Third", count: 1, icon: null },
+    ])
+  })
+
+  it("名前の分からない人のアイコンは読まない", () => {
+    const pages = [page({ title: "a", lines: [line("a", "2026-05-01T10:00:00"), line("b", "2026-05-01T10:00:00", OTHER)] })]
+    expect(coauthorIcons(pages, ME, 2026, TZ, {})).toEqual([])
+    expect(buildWrapped(input(pages)).coauthors).toEqual([{ item: "someone", count: 1, icon: null }])
+  })
+
   it("ほかのプロジェクトを指すアイコンは、そのプロジェクトのページとして引く", () => {
     expect(iconKey("sample-project", "/other-project/Some User")).toBe("other-project/some_user")
     expect(iconKey("sample-project", "Some User")).toBe("sample-project/some_user")
@@ -333,5 +368,7 @@ describe("demoInput", () => {
     expect(first.mostLinked.length).toBeGreaterThan(0)
     expect(first.mostLinked[0]?.linkedFrom.length).toBeGreaterThan(0)
     expect(first.longestStreak?.days).toBeGreaterThan(1)
+    expect(first.coauthors.length).toBeGreaterThan(0)
+    for (const coauthor of first.coauthors) expect(coauthor.icon).toMatch(/^data:image\/svg\+xml;base64,/)
   })
 })

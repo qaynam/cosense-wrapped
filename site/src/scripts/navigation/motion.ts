@@ -78,6 +78,13 @@ interface Typist {
   readonly links: LinkParts[]
 }
 
+// 一行のカードを打つ速さ。every は 1 文字の間隔、within は長い一行でも打ち終える秒数。
+const CARD_LANES = [
+  { every: 0.075, within: 2.4 },
+  { every: 0.05, within: 3.1 },
+  { every: 0.095, within: 2.7 },
+] as const
+
 // 次に出すまでの間 (返り値の差) を空けているのは、要素が一度に出てきて急いでいるように見えないようにするため。
 // order は、同じ画面の中で何番目の演出か。打ち込む行の速さを、行ごとに変えるのに使う。
 const addMotion = (
@@ -146,6 +153,16 @@ const addMotion = (
     case "type":
       timeline.from(element, { clipPath: "inset(0 100% 0 0)", duration: 0.8, ease: "steps(18)" }, at)
       return at + 0.14
+    case "typecard": {
+      // 一行のカードの中身を、カードごとに違う速さで、同時に打つ。カーソルは名前の札つきで、見せ方は CSS (.line-cards)。
+      const lane = CARD_LANES[Number(element.dataset.lane ?? 0) % CARD_LANES.length]!
+      const chars = splitChars(element)
+      // 長い一行は数百文字あるので、1 文字の間隔を縮めて、ほかのカードと同じころに打ち終える。
+      const every = Math.max(0.012, Math.min(lane.every, lane.within / Math.max(1, chars.length)))
+      // 打ち終えたあとも札をしばらく残す。すぐ消すと、名前を読む前に札が消える。
+      typeIn(timeline, chars, at + 0.3, { every, salt: order, linger: 2.4 })
+      return at + 0.12
+    }
     case "typeline": {
       // 行ごとに速さの違う人が、それぞれのカーソルで同時に書いているように見せる。
       if (handed.has(element)) return at

@@ -1,4 +1,5 @@
 import type { WrappedData } from "../../../../src/model/wrapped"
+import { fitSlides } from "../navigation/fit"
 import { userPhoto } from "../slides/slides"
 import { drawCard } from "./card"
 import {
@@ -57,9 +58,24 @@ export const setupShare = async (root: HTMLElement, data: WrappedData): Promise<
   let current: { readonly url: string; readonly file: File } | null = null
   let rendering = 0
 
+  // 画面に並べた中身も、画像に入れるものに合わせる。画像だけが変わると、画面で見たものと保存したものが違ってしまう。
+  // 中身の高さが変わるので、出し入れしたら画面に収め直す。収め直さないと、スマホでは下のハッシュタグが選ぶところに隠れる。
+  const shows = [...root.querySelectorAll<HTMLElement>("[data-shows]")]
+  const slide = panel.closest<HTMLElement>(".slide")
+  const showIncluded = (options: CardOptions): void => {
+    let changed = false
+    for (const element of shows) {
+      const hidden = !(element.dataset.shows === "name" ? options.includeName : options.includeTitles)
+      changed ||= element.hidden !== hidden
+      element.hidden = hidden
+    }
+    if (changed && slide !== null) fitSlides([slide])
+  }
+
   const render = async (): Promise<void> => {
     const ticket = ++rendering
     const options = readOptions(panel)
+    showIncluded(options)
     drawCard(canvas, cardContent(data, options), options.format, options.includeName ? photo : null)
     panel.dataset.format = options.format satisfies CardFormat
     const blob = await toBlob(canvas)

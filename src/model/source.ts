@@ -61,6 +61,12 @@ export interface ProjectSize {
   readonly members: number | null
 }
 
+// name はユーザーページのタイトルで、アイコン ([name.icon] と同じ画像) を読むのに使う。displayName は画面に出す名前。
+export interface Person {
+  readonly name: string
+  readonly displayName: string
+}
+
 // アイコンの記法 [name.icon] が指すページ。プロジェクトと、小文字にして空白を _ にしたタイトルでつなぐ。
 export type IconKey = `${string}/${string}`
 
@@ -75,8 +81,10 @@ export interface WrappedInput {
   // 残りは linkedFromCount だけで並べる。
   readonly linksFromThisYear: Readonly<Record<PageKey, IncomingLinks>>
   readonly userPages: readonly UserPageText[]
-  readonly displayNames: Readonly<Record<string, string>>
-  // 引用する一行に出てくるアイコンの画像 (data: の URL)。取れなかったアイコンは入らず、名前の文字で出す。
+  // 一緒に書いた人。キーはユーザーの id。
+  readonly people: Readonly<Record<string, Person>>
+  // 引用する一行に出てくるアイコンと、一緒に書いた人のアイコンの画像 (data: の URL)。
+  // 取れなかったアイコンは入らず、一行では名前の文字、人の丸では頭文字で出す。
   readonly iconImages: Readonly<Record<IconKey, string>>
   readonly projectSizes: Readonly<Record<string, ProjectSize>>
 }

@@ -7,9 +7,10 @@ import {
 } from "@cosense-toolbox/api/effect"
 import { Effect, Option, Redacted, Ref, Schema } from "effect"
 
-import type { IconKey, IncomingLinks, Me, PageKey, ProjectSize, SourcePage, UserPageText, WrappedInput } from "../model/source.js"
+import type { IconKey, IncomingLinks, Me, PageKey, Person, ProjectSize, SourcePage, UserPageText, WrappedInput } from "../model/source.js"
 import { pageKey, SourcePage as SourcePageSchema } from "../model/source.js"
-import { iconKey, LINKING_PAGES, linkCandidates, quotedIcons, titleKey } from "../stats/analyze.js"
+import { coauthorIcons, iconKey, LINKING_PAGES, linkCandidates, quotedIcons, titleKey } from "../stats/analyze.js"
+import { uniqueBy } from "../stats/tally.js"
 import { localDate, yearCutoff } from "../stats/time.js"
 import { Cache } from "./cache.js"
 import { AuthError, type CacheWriteError, type FetchError, fromApiError } from "./errors.js"
@@ -46,7 +47,8 @@ const CachedIncoming = Schema.Struct({
   from: Schema.Array(Schema.Struct({ title: Schema.String, descriptions: Schema.Array(Schema.String) })),
 })
 const CachedUserPage = Schema.Struct({ text: Schema.NullOr(Schema.String) })
-const CachedUsers = Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String }))
+// 前の版は表示名だけを name に入れていた。形が違うキャッシュは読めずに聞き直すので、古いキャッシュでも壊れない。
+const CachedUsers = Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, displayName: Schema.String }))
 const CachedPhoto = Schema.Struct({ source: Schema.String, dataUrl: Schema.NullOr(Schema.String) })
 
 type Needs = HttpClient | Cache | Progress
@@ -251,7 +253,11 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
           const saved = yield* cached(key, CachedUsers, EXTRA_MAX_AGE_MS)
           if (Option.isSome(saved)) return saved.value
           const answer = yield* call(api.projectUsers(project))
-          const named = answer.users.map((user) => ({ id: user.id, name: user.displayName ?? user.name ?? "" }))
+          const named = answer.users.map((user) => ({
+            id: user.id,
+            name: user.name ?? "",
+            displayName: user.displayName ?? user.name ?? "",
+          }))
           yield* remember(key, CachedUsers, named)
           return named
         }).pipe(
@@ -262,7 +268,13 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
     )
     yield* emit(CollectEvent.StepFinished({ step: "names" }))
 
-    const icons = quotedIcons(pages, me, year, timeZone)
+    const people: Record<string, Person> = Object.fromEntries(
+      users.flat().flatMap((user) => (user.displayName === "" && user.name === "" ? [] : [[user.id, user]])),
+    )
+    const icons = uniqueBy(
+      [...quotedIcons(pages, me, year, timeZone), ...coauthorIcons(pages, me, year, timeZone, people)],
+      (icon) => iconKey(icon.project, icon.user),
+    )
     const imagesAdvanced = yield* counting("photo", 1 + icons.length)
     const photoDataUrl = yield* readPhoto(api, base, origin, me.photo)
     yield* imagesAdvanced
@@ -286,7 +298,7 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
       pages,
       linksFromThisYear: Object.fromEntries(linkCounts.flat()) as Record<PageKey, IncomingLinks>,
       userPages: userPages.flat(),
-      displayNames: Object.fromEntries(users.flat().flatMap((user) => (user.name === "" ? [] : [[user.id, user.name]]))),
+      people,
       iconImages: Object.fromEntries(iconImages.flat()) as Record<IconKey, string>,
       projectSizes,
     }

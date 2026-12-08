@@ -2,7 +2,7 @@
 // 何でも書けるので、通さないとそのまま HTML として動く。
 import type { PageRef, Topic, WrappedData } from "../../../../src/model/wrapped"
 import { CARD_CAPTION, cardContent, DEFAULT_CARD_OPTIONS } from "../share/card-content"
-import { argmax, charsLikened, dayLabel, esc, momentLabel, num, partOfDay, weekdayName } from "./format"
+import { argmax, charsLikened, cssString, dayLabel, esc, momentLabel, num, partOfDay, weekdayName } from "./format"
 
 export type Theme = "ground" | "paper" | "blue" | "code" | "badge" | "lemon" | "ink"
 
@@ -50,12 +50,13 @@ const PHOTO = /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml);base64,[A-Za-z0-
 export const userPhoto = (d: WrappedData): string | null =>
   d.user.photoDataUrl !== null && PHOTO.test(d.user.photoDataUrl) ? d.user.photoDataUrl : null
 
-const userIcon = (d: WrappedData, size: "s" | "m" | "l"): string => {
-  const photo = userPhoto(d)
-  return photo === null
-    ? icon(d.user.name, size)
-    : `<span class="icon icon-${size} icon-photo" aria-hidden="true" data-initial="${initialOf(d.user.name)}"><img src="${photo}" alt="" decoding="async"></span>`
-}
+// 画像が無い、または CLI が埋めた data: の画像でないときは、頭文字の丸にする。
+const pictureIcon = (name: string, image: string | null, size: "s" | "m" | "l"): string =>
+  image === null || !PHOTO.test(image)
+    ? icon(name, size)
+    : `<span class="icon icon-${size} icon-photo" aria-hidden="true" data-initial="${initialOf(name)}"><img src="${image}" alt="" decoding="async"></span>`
+
+const userIcon = (d: WrappedData, size: "s" | "m" | "l"): string => pictureIcon(d.user.name, userPhoto(d), size)
 
 // 名前は 1 行に収める。2 行に折り返すと、大きさで多さを見せている話題の並びが崩れるため。
 const TOPIC_CHARS = 22
@@ -574,18 +575,19 @@ const lines = (d: WrappedData): Slide | null => {
   const cards = entries
     .filter(([, line]) => line !== null)
     .map(
-      ([label, line]) => `
+      ([label, line], lane) => `
       <article class="card line-card" data-a="rise">
         <p class="card-sub">${label} · ${esc(momentLabel(line!.at, d.timeZone))} · ${num(line!.chars)}文字</p>
-        <div class="rendered">${line!.html}</div>
+        <div class="rendered" data-a="typecard" data-lane="${lane}">${line!.html}</div>
         <p class="card-sub card-foot">${external(line!.page, esc(line!.page.title))} ${projectLabel(line!.page.project)}</p>
       </article>`,
     )
   if (cards.length === 0) return null
+  // 打つカーソルに付ける名前の札。どの行も自分の行なので、自分のユーザー名にする (Cosense の札と同じく表示名ではない)。
   return {
     id: "lines",
     theme: "ground",
-    html: `<h2 class="headline" data-a="rise">今年の一行</h2><div class="line-cards">${cards.join("")}</div>`,
+    html: `<h2 class="headline" data-a="rise">今年の一行</h2><div class="line-cards" style="--peer-name:${esc(cssString(d.user.name))}">${cards.join("")}</div>`,
   }
 }
 
@@ -599,7 +601,7 @@ const people = (d: WrappedData): Slide | null => {
       <ol class="people">${d.coauthors
         .map(
           (entry, index) =>
-            `<li data-a="pop" style="--i:${index}">${icon(entry.item, "l")}<b>${esc(entry.item)}</b><small>${num(entry.count)}ページ</small></li>`,
+            `<li data-a="pop" style="--i:${index}">${pictureIcon(entry.item, entry.icon, "l")}<b>${esc(entry.item)}</b><small>${num(entry.count)}ページ</small></li>`,
         )
         .join("")}</ol>`,
   }
@@ -637,6 +639,15 @@ const summary = (d: WrappedData): Slide => {
 // details にするのは、たたむと後ろの画面を隠さずに全部見られるため。
 const share = (d: WrappedData): Slide => {
   const content = cardContent(d, DEFAULT_CARD_OPTIONS)
+  // 名前と、話題・ページ・プロジェクトの名前は、選ぶところで入れたときだけ見せる (share.ts が hidden を外す)。
+  const full = cardContent(d, { ...DEFAULT_CARD_OPTIONS, includeName: true, includeTitles: true })
+  const person = full.person === null ? "" : `<p class="share-person" data-shows="name" hidden>${userIcon(d, "m")}<b>${esc(full.person.displayName)}</b></p>`
+  const titles =
+    full.titles.length === 0
+      ? ""
+      : `<dl class="share-titles" data-shows="titles" hidden>${full.titles
+          .map((title) => `<div><dt>${esc(title.label)}</dt><dd>[${esc(title.value)}]</dd></div>`)
+          .join("")}</dl>`
   const stats = content.stats
     .map(
       (stat, index) =>
@@ -652,9 +663,13 @@ const share = (d: WrappedData): Slide => {
       <div class="share-board">
         <p class="share-brand" data-a="rise">cosense-wrapped</p>
         <p class="share-tag" data-a="rise">${esc(content.hashtag)}</p>
-        <div class="share-hero">
-          <h2 class="share-year" aria-label="${d.year}"><span class="share-br" aria-hidden="true">[</span><span class="share-text" aria-hidden="true"><span class="share-sel"></span>${d.year}</span><span class="share-br" aria-hidden="true">]</span><span class="share-caret" aria-hidden="true"></span></h2>
-          <p class="share-caption" data-a="rise">${esc(CARD_CAPTION)}</p>
+        <div class="share-left">
+          <div class="share-hero">
+            <h2 class="share-year" aria-label="${d.year}"><span class="share-br" aria-hidden="true">[</span><span class="share-text" aria-hidden="true"><span class="share-sel"></span>${d.year}</span><span class="share-br" aria-hidden="true">]</span><span class="share-caret" aria-hidden="true"></span></h2>
+            <p class="share-caption" data-a="rise">${esc(CARD_CAPTION)}</p>
+            ${person}
+          </div>
+          ${titles}
         </div>
         <ul class="share-stats">${stats}</ul>
       </div>

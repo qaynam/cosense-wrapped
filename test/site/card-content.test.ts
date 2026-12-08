@@ -32,14 +32,20 @@ describe("cardContent", () => {
     for (const name of names) expect(text).not.toContain(name)
   })
 
-  it("既定でも、書いた日・行・最長の連続・一番書いた月と曜日の数字は入る", () => {
+  it("既定でも、書いた日数・行数・連続で書いた日数・一番書き込んだ月と曜日の数字は入る", () => {
     const stats = cardContent(data, DEFAULT_CARD_OPTIONS).stats
     const value = (label: string) => stats.find((stat) => stat.label === label)?.value
-    expect(value("書いた日")).toBe(data.totals.activeDays.toLocaleString("ja-JP"))
-    expect(value("書いた行")).toBe(data.totals.lines.toLocaleString("ja-JP"))
-    expect(value("最長の連続")).toBe(String(data.longestStreak?.days ?? 0))
-    expect(value("一番書いた月")).toMatch(/^\d{1,2}$/)
-    expect(value("よく書いた曜日")).toMatch(/^[日月火水木金土]$/)
+    expect(value("書いた日数")).toBe(data.totals.activeDays.toLocaleString("ja-JP"))
+    expect(value("書き残した行数")).toBe(data.totals.lines.toLocaleString("ja-JP"))
+    expect(value("連続で書いた日数")).toBe(String(data.longestStreak?.days ?? 0))
+    expect(value("一番書き込んだ月")).toMatch(/^\d{1,2}$/)
+    expect(value("書き込みが多い曜日")).toMatch(/^[日月火水木金土]$/)
+  })
+
+  it("作ったページ数は、書き込んだページではなく、その年に新しく作ったページの数", () => {
+    const stats = cardContent(data, DEFAULT_CARD_OPTIONS).stats
+    expect(data.totals.pagesCreated).not.toBe(data.totals.pages)
+    expect(stats.find((stat) => stat.label === "作ったページ数")?.value).toBe(data.totals.pagesCreated.toLocaleString("ja-JP"))
   })
 
   it("名前を入れると選んだときだけ、表示名が入る", () => {

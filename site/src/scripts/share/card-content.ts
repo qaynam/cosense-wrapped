@@ -54,14 +54,15 @@ export const cardContent = (d: WrappedData, options: CardOptions): CardContent =
   return {
     year: d.year,
     stats: [
-      { label: "書いた日", value: count(d.totals.activeDays), unit: "日" },
-      { label: "最長の連続", value: count(d.longestStreak?.days ?? 0), unit: "日" },
-      { label: "書いた行", value: count(d.totals.lines), unit: "行" },
-      { label: "書いた文字", value: count(d.totals.chars), unit: "文字" },
-      { label: "書いたページ", value: count(d.totals.pages), unit: "ページ" },
-      { label: "一番書いた月", value: month < 0 ? "-" : String(month + 1), unit: "月" },
-      { label: "よく書いた曜日", value: weekday < 0 ? "-" : WEEKDAYS[weekday]!, unit: "曜" },
-      { label: "よく書いた時間", value: hour < 0 ? "-" : String(hour), unit: "時台" },
+      { label: "書いた日数", value: count(d.totals.activeDays), unit: "日" },
+      { label: "連続で書いた日数", value: count(d.longestStreak?.days ?? 0), unit: "日" },
+      { label: "書き残した行数", value: count(d.totals.lines), unit: "行" },
+      { label: "書き残した文字数", value: count(d.totals.chars), unit: "文字" },
+      // 書き込んだページの数 (totals.pages) ではない。「作った」と書く以上、その年に新しく作ったページだけを数える。
+      { label: "作ったページ数", value: count(d.totals.pagesCreated), unit: "ページ" },
+      { label: "一番書き込んだ月", value: month < 0 ? "-" : String(month + 1), unit: "月" },
+      { label: "書き込みが多い曜日", value: weekday < 0 ? "-" : WEEKDAYS[weekday]!, unit: "曜" },
+      { label: "よく書く時間帯", value: hour < 0 ? "-" : String(hour), unit: "時台" },
     ],
     person: options.includeName
       ? { displayName: d.user.displayName, initial: [...d.user.name.trim()][0]?.toUpperCase() ?? "?" }

@@ -2,7 +2,7 @@ import type { InlineNode, Page, TopLevelBlock } from "@cosense-toolbox/parser"
 import { parse } from "@cosense-toolbox/parser"
 import { toHtml } from "@cosense-toolbox/parser/html"
 
-import type { IconKey, LinkingSource, PageKey, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
+import type { IconKey, LinkingSource, PageKey, Person, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
 import { pageKey } from "../model/source.js"
 import type {
   LinkingPage,
@@ -352,6 +352,66 @@ export const quotedIcons = (
   return uniqueBy(icons, (icon) => iconKey(icon.project, icon.user))
 }
 
+// ページに書いたほかの人の id。year を渡すと、その年に書き換えた行の人だけにする。
+const othersOn = (page: SourcePage, meId: string, timeZone: string, year: number | null): Set<string> =>
+  new Set(
+    page.lines
+      .filter(
+        (line) =>
+          line.userId !== "" && line.userId !== meId && (year === null || localDate(line.updated, timeZone).year === year),
+      )
+      .map((line) => line.userId),
+  )
+
+interface Coauthor {
+  readonly id: string
+  readonly pages: number
+  // その人と一番多くのページを一緒に書いたプロジェクト。アイコンは、このプロジェクトのその人のユーザーページから読む。
+  readonly project: string
+}
+
+// その年に自分と同じページに書いた人を、一緒に書いたページの多い順に並べる。
+const coauthorsOf = (readings: readonly PageReading[], meId: string, year: number, timeZone: string): Coauthor[] => {
+  const shared = readings.flatMap((reading) =>
+    [...othersOn(reading.page, meId, timeZone, year)].map((id) => ({ id, project: reading.page.project })),
+  )
+  return topEntries(
+    tally(shared, (entry) => entry.id),
+    Number.POSITIVE_INFINITY,
+  ).map(([id, pages]) => ({
+    id,
+    pages,
+    project: topEntries(
+      tally(
+        shared.filter((entry) => entry.id === id),
+        (entry) => entry.project,
+      ),
+      1,
+    )[0]![0],
+  }))
+}
+
+// 一緒に書いた人の画面に並べる人数。
+const COAUTHORS_SHOWN = 5
+
+// 一緒に書いた人の丸に出すアイコン。画像を取るのは CLI (collect) で、名前 (ユーザーページのタイトル) が分からない人は読まない。
+export const coauthorIcons = (
+  pages: readonly SourcePage[],
+  me: { readonly id: string },
+  year: number,
+  timeZone: string,
+  people: Readonly<Record<string, Person>>,
+): IconRef[] => {
+  const isMine = mineThisYear(me.id, year, timeZone)
+  const readings = pages.flatMap((page) => readPage(page, isMine, timeZone) ?? [])
+  return coauthorsOf(readings, me.id, year, timeZone)
+    .slice(0, COAUTHORS_SHOWN)
+    .flatMap(({ id, project }) => {
+      const name = people[id]?.name
+      return name === undefined || name === "" ? [] : [{ project, user: name }]
+    })
+}
+
 export interface BuildOptions {
   readonly demo?: boolean
   readonly now?: Date
@@ -376,29 +436,15 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
   const quotable = quotableOf(myLines)
   const quotes = quotesOf(quotable)
 
-  const othersOn = (page: SourcePage, thisYearOnly: boolean): Set<string> =>
-    new Set(
-      page.lines
-        .filter(
-          (line) =>
-            line.userId !== "" &&
-            line.userId !== me.id &&
-            (!thisYearOnly || localDate(line.updated, timeZone).year === year),
-        )
-        .map((line) => line.userId),
-    )
-  const coauthorPages = tally(
-    readings.flatMap((reading) => [...othersOn(reading.page, true)]),
-    (id) => id,
-  )
+  const coauthors = coauthorsOf(readings, me.id, year, timeZone)
 
   const discussionReadings = readings.filter(
-    (reading) => reading.page.creatorId !== me.id && othersOn(reading.page, false).size > 0,
+    (reading) => reading.page.creatorId !== me.id && othersOn(reading.page, me.id, timeZone, null).size > 0,
   )
   const discussionPages = discussionReadings.map((reading) => ({
     item: pageRef(origin, reading.page),
     count: reading.mine.length,
-    people: othersOn(reading.page, false).size + 1,
+    people: othersOn(reading.page, me.id, timeZone, null).size + 1,
   }))
   // 議論の話題は、行の数ではなくページの数で数える。長い議論のページ 1 つの話題ばかりが並ばないように。
   const discussionTopics = discussionReadings.flatMap((reading) =>
@@ -449,7 +495,7 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
       projects: charsByProject.size,
       projectsJoined: input.projects.length,
       activeDays,
-      coauthors: coauthorPages.size,
+      coauthors: coauthors.length,
     },
     charsByMonth: histogram(myLines, 12, (line) => line.at.month1to12 - 1, (line) => line.chars),
     charsByWeekday: histogram(myLines, 7, (line) => line.at.weekdaySunday0, (line) => line.chars),
@@ -496,7 +542,14 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
       projectPages: input.projectSizes[project]?.pages ?? null,
       members: input.projectSizes[project]?.members ?? null,
     })),
-    coauthors: topEntries(coauthorPages, 5).map(([id, count]) => ({ item: input.displayNames[id] ?? "someone", count })),
+    coauthors: coauthors.slice(0, COAUTHORS_SHOWN).map(({ id, pages, project }) => {
+      const person = input.people[id]
+      return {
+        item: person?.displayName || person?.name || "someone",
+        count: pages,
+        icon: person === undefined || person.name === "" ? null : (input.iconImages[iconKey(project, person.name)] ?? null),
+      }
+    }),
     notation: countNotation(myLines),
     longestLine: writtenLine(origin, input.iconImages, quotes.longest),
     firstLine: writtenLine(origin, input.iconImages, quotes.first),

@@ -1642,11 +1642,38 @@ body {
   padding-top: 0.8em;
 }
 
-/* 一番長い一行は数百文字のこともある。全部出すと 1 枚の画面に入らないので、6 行で切る。 */
+/* 一番長い一行は数百文字のこともある。全部出すと 1 枚の画面に入らないので、6 行で切る。
+ * 上を空けるのは、1 行目を打つカーソルの名前の札が、切り取られずに行の上へはみ出せるようにするため。 */
 .line-card .rendered {
-  max-height: 10.5em;
+  max-height: 11.3em;
+  padding-top: 0.8em;
   overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 8.5em, transparent 10.5em);
+  mask-image: linear-gradient(to bottom, #000 9.3em, transparent 11.3em);
+}
+
+/*
+ * 一行のカードを打つカーソル (motion.ts の typecard)。Cosense で同じページを開いているほかの人のカーソルの形にする。
+ * 縦の線の上の端から右へ、線と同じ色の小さな札に名前を出す。
+ * 札を別の要素にせず、カーソルと同じ疑似要素に描くのは、カーソルが打った文字に付いて動くと、札も一緒に動くようにするため。
+ * 疑似要素の左の縁が線で、上の 1 行ぶんだけに色を敷いて札にする。
+ */
+.line-cards {
+  --peer: color-mix(in srgb, var(--mint) 78%, var(--ink));
+}
+
+.line-card .rendered .ch::after {
+  content: var(--peer-name, "");
+  top: -0.95em;
+  bottom: 0.03em;
+  right: auto;
+  left: calc(100% + 0.05em);
+  width: auto;
+  padding: 0 0.4em;
+  font: 700 0.6em/1.35 var(--font-body);
+  color: #fff;
+  white-space: nowrap;
+  border-left: 2px solid var(--peer);
+  background: linear-gradient(var(--peer), var(--peer)) 0 0 / 100% 1.35em no-repeat;
 }
 
 .line-card .card-sub a {
@@ -1964,8 +1991,57 @@ body {
   color: var(--lemon);
 }
 
-.share-hero {
+.share-left {
   grid-area: hero;
+}
+
+/* 選ぶところで入れた名前と、話題・ページ・プロジェクトの名前。保存する画像と同じく、年の下に置く。 */
+.share-person {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0.7em 0 0;
+  font-size: clamp(1rem, 1.9vw, 1.5rem);
+  font-weight: 800;
+}
+
+.share-titles {
+  display: grid;
+  gap: 0.55em;
+  margin: 1em 0 0;
+}
+
+.share-titles dt {
+  font-size: clamp(0.75rem, 1.1vw, 0.95rem);
+  font-weight: 700;
+  color: rgb(255 255 255 / 75%);
+}
+
+.share-titles dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: clamp(1rem, 1.7vw, 1.35rem);
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* display を指定しているので、hidden 属性だけでは隠れない。 */
+.share-person[hidden],
+.share-titles[hidden] {
+  display: none;
+}
+
+.share-person:not([hidden]),
+.share-titles:not([hidden]) {
+  animation: share-in 0.4s ease-out;
+}
+
+@keyframes share-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
 }
 
 .share-year {
@@ -2476,9 +2552,28 @@ body {
       "brand"
       "hero"
       "stats"
+      "titles"
       "tag";
     gap: 14px;
     text-align: center;
+  }
+
+  /* 縦の画像と同じく、話題・ページ・プロジェクトの名前は数字の下に置く。 */
+  .share-left {
+    display: contents;
+  }
+
+  .share-hero {
+    grid-area: hero;
+  }
+
+  .share-titles {
+    grid-area: titles;
+    margin: 0;
+  }
+
+  .share-person {
+    justify-content: center;
   }
 
   .share-tag {
@@ -2548,7 +2643,9 @@ body {
   .chip,
   .people li,
   .node,
-  .share-shapes i {
+  .share-shapes i,
+  .share-person,
+  .share-titles {
     animation: none;
   }
 

@@ -38,3 +38,6 @@ export const charsLikened = (chars: number): string => {
   if (chars >= 100_000) return `文庫本 ${(chars / 100_000).toFixed(1)}冊分`
   return `原稿用紙 ${num(Math.max(1, Math.round(chars / 400)))}枚分`
 }
+
+// CSS の文字列 ("…") にする。content: var(--x) で出す名前を、style 属性に書くときに使う。
+export const cssString = (value: string): string => `"${value.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, " ")}"`

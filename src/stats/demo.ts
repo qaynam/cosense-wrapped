@@ -4,25 +4,28 @@ import { pageKey } from "../model/source.js"
 import { iconKey, LINK_CANDIDATES, LINKING_PAGES, mineThisYear, ownPagesWrittenThisYear } from "./analyze.js"
 
 // 似顔絵の写真は使えない (実在の人に見える) ので、色と形だけで描いたアバターにする。
-const AVATAR_SVG = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">',
-  '<rect width="96" height="96" fill="#ffe45c"/>',
-  '<circle cx="48" cy="112" r="44" fill="#3d72f5"/>',
-  '<circle cx="48" cy="46" r="21" fill="#ffcfc6"/>',
-  '<path d="M26 44c0-15 10-23 22-23s22 8 22 23c-6-9-13-12-22-12s-16 3-22 12z" fill="#342d9c"/>',
-  '<circle cx="40" cy="48" r="2.6" fill="#1f2328"/><circle cx="56" cy="48" r="2.6" fill="#1f2328"/>',
-  '<path d="M42 56q6 5 12 0" stroke="#1f2328" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
-  "</svg>",
-].join("")
+const avatar = (colors: { readonly back: string; readonly shirt: string; readonly hair: string }): string =>
+  `data:image/svg+xml;base64,${btoa(
+    [
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">',
+      `<rect width="96" height="96" fill="${colors.back}"/>`,
+      `<circle cx="48" cy="112" r="44" fill="${colors.shirt}"/>`,
+      '<circle cx="48" cy="46" r="21" fill="#ffcfc6"/>',
+      `<path d="M26 44c0-15 10-23 22-23s22 8 22 23c-6-9-13-12-22-12s-16 3-22 12z" fill="${colors.hair}"/>`,
+      '<circle cx="40" cy="48" r="2.6" fill="#1f2328"/><circle cx="56" cy="48" r="2.6" fill="#1f2328"/>',
+      '<path d="M42 56q6 5 12 0" stroke="#1f2328" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+      "</svg>",
+    ].join(""),
+  )}`
 
-export const DEMO_AVATAR = `data:image/svg+xml;base64,${btoa(AVATAR_SVG)}`
+export const DEMO_AVATAR = avatar({ back: "#ffe45c", shirt: "#3d72f5", hair: "#342d9c" })
 
 const ME: Me = { id: "demo-user-0001", name: "tsumugi", displayName: "つむぎ", photoDataUrl: DEMO_AVATAR }
 const OTHERS = [
-  { id: "demo-user-0002", name: "kai", displayName: "かい" },
-  { id: "demo-user-0003", name: "rin", displayName: "りん" },
-  { id: "demo-user-0004", name: "sora", displayName: "そら" },
-  { id: "demo-user-0005", name: "momo", displayName: "もも" },
+  { id: "demo-user-0002", name: "kai", displayName: "かい", icon: avatar({ back: "#cfe0ff", shirt: "#2fae80", hair: "#5a3a22" }) },
+  { id: "demo-user-0003", name: "rin", displayName: "りん", icon: avatar({ back: "#ffd8e4", shirt: "#342d9c", hair: "#1f2328" }) },
+  { id: "demo-user-0004", name: "sora", displayName: "そら", icon: avatar({ back: "#d6f2e6", shirt: "#c4462f", hair: "#8a5a2b" }) },
+  { id: "demo-user-0005", name: "momo", displayName: "もも", icon: avatar({ back: "#fff1b8", shirt: "#d9487c", hair: "#3b2a55" }) },
 ]
 const PROJECTS = ["tsumugi-notes", "kitchen-lab", "book-circle", "open-garden", "tiny-tools"]
 // プロジェクトのいまの大きさ。書いたページより多ければよいので、数は決め打ちにする。
@@ -291,9 +294,13 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
         ].join("\n"),
       },
     ],
-    displayNames: Object.fromEntries(OTHERS.map((other) => [other.id, other.displayName])),
-    // 自分のアイコンは、どのプロジェクトでも作り物のアバターにする。
-    iconImages: Object.fromEntries(PROJECTS.map((project) => [iconKey(project, ME.name), DEMO_AVATAR])),
+    people: Object.fromEntries(OTHERS.map((other) => [other.id, { name: other.name, displayName: other.displayName }])),
+    // 自分と一緒に書いた人のアイコンは、どのプロジェクトでも、その人の作り物のアバターにする。
+    iconImages: Object.fromEntries(
+      [{ name: ME.name, icon: DEMO_AVATAR }, ...OTHERS].flatMap((person) =>
+        PROJECTS.map((project) => [iconKey(project, person.name), person.icon]),
+      ),
+    ),
     projectSizes: PROJECT_SIZES,
   }
 }

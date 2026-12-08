@@ -131,7 +131,8 @@ export interface WrappedData {
     readonly projectPages: number | null
     readonly members: number | null
   })[]
-  readonly coauthors: readonly Ranked<string>[]
+  // icon はその人のユーザーページのアイコン (data: の URL)。読めなかったときは null で、頭文字の丸で出す。
+  readonly coauthors: readonly (Ranked<string> & { readonly icon: string | null })[]
   readonly notation: NotationCounts
   readonly longestLine: WrittenLine | null
   readonly firstLine: WrittenLine | null
