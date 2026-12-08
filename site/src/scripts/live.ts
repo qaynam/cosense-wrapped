@@ -1,6 +1,6 @@
 // 画面の中で、自分のデータが触ると動くところ。ゆっくり揺れる・漂う・流れる動きは CSS (wrapped.css) に置いている。
-import type { PageRef, PreviewLine, WrappedData } from "../../../src/model/wrapped"
-import { num } from "./slides/format"
+import type { PageRef, PeriodStats, PreviewLine, WrappedData } from "../../../src/model/wrapped"
+import { num, weekdayName } from "./slides/format"
 import { piecesOf } from "./slides/notation"
 
 export interface Live {
@@ -448,6 +448,27 @@ const projectLines = (entry: WrappedData["projects"][number]): PreviewLine[] =>
     `今年あなたが足した文字 [* ${num(entry.count)}]文字`,
   ].flatMap((text) => (text === null ? [] : [{ text, indent: 1 }]))
 
+// 月や曜日の棒の札の行。プロジェクトの札と同じく、数を太字の記法で書く。
+const periodLines = (stats: PeriodStats, days: string): PreviewLine[] =>
+  [
+    `書き込んだ文字 [* ${num(stats.chars)}]文字`,
+    `書き込んだ行 [* ${num(stats.lines)}]行`,
+    `書き込んだページ [* ${num(stats.pages)}]ページ`,
+    `作ったページ [* ${num(stats.pagesCreated)}]ページ`,
+    `${days} [* ${num(stats.activeDays)}]日`,
+  ].map((text) => ({ text, indent: 1 }))
+
+const periodOf = (data: WrappedData, spot: HTMLElement): PreviewOf | undefined => {
+  const index = Number(spot.dataset.index)
+  if (spot.dataset.period === "month") {
+    const stats = data.byMonth[index]
+    return stats === undefined ? undefined : { title: `${data.year}年${index + 1}月`, preview: periodLines(stats, "書いた日") }
+  }
+  const stats = data.byWeekday[index]
+  const name = weekdayName(index)
+  return stats === undefined ? undefined : { title: `${name}曜日`, preview: periodLines(stats, `書いた${name}曜日`) }
+}
+
 // コードの行に指やマウスを置くと、その行を今の行として明るくし、エディタのようなカーソルを文字の境目に置く。
 const setupCaret = (slide: HTMLElement): Watched | null => {
   if (slide.querySelector(".codeblock li") === null) return null
@@ -508,6 +529,7 @@ const setupCaret = (slide: HTMLElement): Watched | null => {
 export const setupLive = (sections: readonly HTMLElement[], data: WrappedData): Live => {
   const section = (id: string): HTMLElement | undefined => sections.find((candidate) => candidate.id === id)
   const calendar = section("calendar")
+  const rhythm = section("rhythm")
   const hours = section("hours")
   const topics = section("topics")
   const linked = section("linked")
@@ -516,6 +538,9 @@ export const setupLive = (sections: readonly HTMLElement[], data: WrappedData): 
   const projects = section("projects")
   const watched = [
     calendar === undefined ? null : setupCalendarTip(data, calendar),
+    rhythm === undefined
+      ? null
+      : setupPreview(rhythm, "[data-period]", (spot) => periodOf(data, spot), (spot) => spot.querySelector(".bar-fill") ?? spot),
     hours === undefined ? null : setupClockTip(data, hours),
     topics === undefined ? null : setupPull(topics),
     linked === undefined

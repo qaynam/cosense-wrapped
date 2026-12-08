@@ -5,9 +5,11 @@ import { toHtml } from "@cosense-toolbox/parser/html"
 import type { IconKey, LinkingSource, PageKey, Person, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
 import { pageKey } from "../model/source.js"
 import type {
+  ExchangeLine,
   LinkingPage,
   NotationCounts,
   PageRef,
+  PeriodStats,
   PreviewLine,
   Ranked,
   ScriptRef,
@@ -317,6 +319,32 @@ const pagesBySlot = (origin: string, lines: readonly MyLine[], slots: number, sl
   return bySlot.map((pages) => topEntries(pages, PAGES_PER_SLOT).map(([page]) => pageRef(origin, page)))
 }
 
+// 月や曜日ごとに、書いた文字・行・ページ・日と、作ったページを数える。
+const periodStats = (
+  lines: readonly MyLine[],
+  created: readonly LocalDate[],
+  size: number,
+  slotOf: (at: LocalDate) => number,
+): PeriodStats[] => {
+  const slots = Array.from({ length: size }, () => ({ chars: 0, lines: 0, pages: new Set<SourcePage>(), days: new Set<number>() }))
+  for (const entry of lines) {
+    const slot = slots[slotOf(entry.at)]
+    if (slot === undefined) continue
+    slot.chars += entry.chars
+    slot.lines += 1
+    slot.pages.add(entry.page)
+    slot.days.add(entry.at.dayOfYear0)
+  }
+  const createdBySlot = histogram(created, size, slotOf)
+  return slots.map((slot, index) => ({
+    chars: slot.chars,
+    lines: slot.lines,
+    pages: slot.pages.size,
+    pagesCreated: createdBySlot[index] ?? 0,
+    activeDays: slot.days.size,
+  }))
+}
+
 // 一番長い一行・最初の一行・最後の一行の候補。画像や動画の行と、文字の無い行は外す。
 const quotableOf = (lines: readonly MyLine[]): MyLine[] =>
   lines.filter(
@@ -391,6 +419,121 @@ const coauthorsOf = (readings: readonly PageReading[], meId: string, year: numbe
   }))
 }
 
+// やり取りに出す行の数と、1 行の文字数。カードの中で読み切れる量にする。
+const EXCHANGE_LINES = 7
+const EXCHANGE_CHARS = 40
+// 行の頭か終わりに付けたアイコンは、議論で書いた人が付ける印。文からは外して、書いた人のアイコンとして別に出す。
+const SIGNATURE = /^(?:\[[^[\]]+\.icon(?:\*\d+)?\]\s*)+|(?:\s*\[[^[\]]+\.icon(?:\*\d+)?\])+\s*$/g
+
+interface Said {
+  readonly index: number
+  readonly userId: string
+  readonly text: string
+  readonly indent: number
+}
+
+// 議論に出せる行。タイトル・コード・表・空の行と、書いた人の分からない行は出さない。
+const saidAt = (reading: PageReading, index: number): Said | null => {
+  const line = reading.page.lines[index]
+  if (index < 1 || line === undefined || line.userId === "" || reading.roles.get(index)?.kind !== "line") return null
+  const indent = /^[ \t\u3000]*/.exec(line.text)?.[0].length ?? 0
+  const chars = [...line.text.slice(indent).replace(SIGNATURE, "").trim()]
+  if (chars.length === 0) return null
+  const text = chars.length > EXCHANGE_CHARS ? `${chars.slice(0, EXCHANGE_CHARS - 1).join("")}…` : chars.join("")
+  return { index, userId: line.userId, text, indent }
+}
+
+// ほかの人の行のすぐ下に、あなたがその年に書いた行を返信とみなす。返信ごとに、すぐ上の行、続けて書いたあなたの行 (2 行まで)、
+// すぐ下のほかの人の行を一組にして、行の番号で返す。
+const repliesIn = (reading: PageReading, meId: string): number[][] => {
+  const mine = new Set(reading.mine.map((entry) => entry.line))
+  const isMine = (index: number): boolean => mine.has(reading.page.lines[index]!) && saidAt(reading, index) !== null
+  const groups: number[][] = []
+  for (let index = 1; index < reading.page.lines.length; index++) {
+    const before = saidAt(reading, index - 1)
+    if (before === null || before.userId === meId || !isMine(index)) continue
+    const group = [index - 1, index]
+    let next = index + 1
+    while (group.length < 3 && next < reading.page.lines.length && isMine(next)) group.push(next++)
+    const after = saidAt(reading, next)
+    if (after !== null && after.userId !== meId) group.push(next)
+    groups.push(group)
+    index = next - 1
+  }
+  return groups
+}
+
+// 組を上から順につなぎ、EXCHANGE_LINES 行まで出す。組と組のあいだに出していない行があれば、gap で知らせる。
+const exchangeOf = (reading: PageReading, replies: readonly (readonly number[])[]): (Said & { readonly gap: boolean })[] => {
+  const indices = [...new Set(replies.flat())].toSorted((a, b) => a - b).slice(0, EXCHANGE_LINES)
+  return indices.map((index, order) => ({ ...saidAt(reading, index)!, gap: order > 0 && index > indices[order - 1]! + 1 }))
+}
+
+interface Discussion {
+  readonly reading: PageReading
+  readonly people: number
+  readonly replies: readonly (readonly number[])[]
+}
+
+// ほかの人が作ったページのうち、その年にあなたが書き、ほかの人も書いているもの。加わった人の多い順に並べ、
+// 先頭には返信の一番多いページを置く。やり取りを見せられるページを選ぶため。
+const discussionsOf = (readings: readonly PageReading[], meId: string, timeZone: string): Discussion[] => {
+  const sorted = readings
+    .filter((reading) => reading.page.creatorId !== meId)
+    .map((reading) => ({ reading, people: othersOn(reading.page, meId, timeZone, null).size + 1, replies: repliesIn(reading, meId) }))
+    .filter((discussion) => discussion.people > 1)
+    .toSorted((a, b) => b.people - a.people || b.reading.mine.length - a.reading.mine.length)
+  const featured = maxBy(sorted, (discussion) => discussion.replies.length)
+  return featured === null ? [] : [featured, ...sorted.filter((discussion) => discussion !== featured)]
+}
+
+// 議論のやり取りに出すほかの人のアイコン。画像を取るのは CLI (collect) で、名前が分からない人は読まない。
+export const exchangeIcons = (
+  pages: readonly SourcePage[],
+  me: { readonly id: string },
+  year: number,
+  timeZone: string,
+  people: Readonly<Record<string, Person>>,
+): IconRef[] => {
+  const isMine = mineThisYear(me.id, year, timeZone)
+  const top = discussionsOf(
+    pages.flatMap((page) => readPage(page, isMine, timeZone) ?? []),
+    me.id,
+    timeZone,
+  )[0]
+  if (top === undefined) return []
+  const icons = exchangeOf(top.reading, top.replies).flatMap((said) => {
+    const name = said.userId === me.id ? undefined : people[said.userId]?.name
+    return name === undefined || name === "" ? [] : [{ project: top.reading.page.project, user: name }]
+  })
+  return uniqueBy(icons, (icon) => iconKey(icon.project, icon.user))
+}
+
+interface Partnership {
+  readonly pages: number
+  readonly lines: number
+  readonly top: { readonly reading: PageReading; readonly lines: number } | null
+}
+
+// 一番多くのページを一緒に書いた人と、その年に 2 人とも書いたページ。行は、そのページに 2 人がその年に書いた、空でない行を数える。
+const partnershipOf = (
+  readings: readonly PageReading[],
+  partnerId: string,
+  meId: string,
+  year: number,
+  timeZone: string,
+): Partnership => {
+  const ours = (line: SourceLine): boolean =>
+    (line.userId === meId || line.userId === partnerId) &&
+    line.text.trim() !== "" &&
+    line.updated > 0 &&
+    localDate(line.updated, timeZone).year === year
+  const shared = readings
+    .filter((reading) => othersOn(reading.page, meId, timeZone, year).has(partnerId))
+    .map((reading) => ({ reading, lines: reading.page.lines.filter((line, index) => index > 0 && ours(line)).length }))
+  return { pages: shared.length, lines: sum(shared.map((entry) => entry.lines)), top: maxBy(shared, (entry) => entry.lines) }
+}
+
 // 一緒に書いた人の画面に並べる人数。
 const COAUTHORS_SHOWN = 5
 
@@ -438,16 +581,33 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
 
   const coauthors = coauthorsOf(readings, me.id, year, timeZone)
 
-  const discussionReadings = readings.filter(
-    (reading) => reading.page.creatorId !== me.id && othersOn(reading.page, me.id, timeZone, null).size > 0,
-  )
-  const discussionPages = discussionReadings.map((reading) => ({
-    item: pageRef(origin, reading.page),
-    count: reading.mine.length,
-    people: othersOn(reading.page, me.id, timeZone, null).size + 1,
-  }))
+  const discussions = discussionsOf(readings, me.id, timeZone)
+  const personOf = (id: string): Person | undefined => input.people[id]
+  const nameOf = (id: string): string => {
+    const person = personOf(id)
+    return person?.displayName || person?.name || "someone"
+  }
+  const iconOf = (project: string, id: string): string | null => {
+    const name = personOf(id)?.name
+    return name === undefined || name === "" ? null : (input.iconImages[iconKey(project, name)] ?? null)
+  }
+  const featured = discussions[0]
+  const exchange: ExchangeLine[] =
+    featured === undefined
+      ? []
+      : exchangeOf(featured.reading, featured.replies).map((said) => {
+          const mine = said.userId === me.id
+          return {
+            text: said.text,
+            indent: said.indent,
+            mine,
+            author: mine ? me.displayName : nameOf(said.userId),
+            icon: mine ? me.photoDataUrl : iconOf(featured.reading.page.project, said.userId),
+            gap: said.gap,
+          }
+        })
   // 議論の話題は、行の数ではなくページの数で数える。長い議論のページ 1 つの話題ばかりが並ばないように。
-  const discussionTopics = discussionReadings.flatMap((reading) =>
+  const discussionTopics = discussions.flatMap(({ reading }) =>
     uniqueBy(
       [...reading.roles.values()].flatMap((role) => mentionsIn(role.nodes)),
       (mention) => titleKey(mention.name),
@@ -479,6 +639,10 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
     .filter((page) => page.creatorId === me.id && localDate(page.created, timeZone).year === year)
     .toSorted((a, b) => b.created - a.created)
   const createdByProject = tally(newPages, (page) => page.project)
+  const createdAt = newPages.map((page) => localDate(page.created, timeZone))
+
+  const partnerOf = coauthors[0]
+  const partnership = partnerOf === undefined ? null : partnershipOf(readings, partnerOf.id, me.id, year, timeZone)
 
   return {
     version: 1,
@@ -501,6 +665,8 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
     charsByWeekday: histogram(myLines, 7, (line) => line.at.weekdaySunday0, (line) => line.chars),
     charsByHour: histogram(myLines, 24, (line) => line.at.hour0to23, (line) => line.chars),
     charsByDayOfYear,
+    byMonth: periodStats(myLines, createdAt, 12, (at) => at.month1to12 - 1),
+    byWeekday: periodStats(myLines, createdAt, 7, (at) => at.weekdaySunday0),
     pagesByDayOfYear: pagesBySlot(origin, myLines, daysInYear(year), (line) => line.at.dayOfYear0),
     pagesByHour: pagesBySlot(origin, myLines, 24, (line) => line.at.hour0to23),
     lineSnippets: snippetsOf(quotable),
@@ -523,8 +689,13 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
     mostLinked,
     mostViewed,
     discussions: {
-      count: discussionPages.length,
-      pages: discussionPages.toSorted((a, b) => b.people - a.people || b.count - a.count).slice(0, 8),
+      count: discussions.length,
+      pages: discussions.slice(0, 8).map(({ reading, people }) => ({
+        item: pageRef(origin, reading.page),
+        count: reading.mine.length,
+        people,
+      })),
+      exchange,
       topics: rankTopics(discussionTopics, 16),
     },
     userScripts: {
@@ -542,14 +713,26 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
       projectPages: input.projectSizes[project]?.pages ?? null,
       members: input.projectSizes[project]?.members ?? null,
     })),
-    coauthors: coauthors.slice(0, COAUTHORS_SHOWN).map(({ id, pages, project }) => {
-      const person = input.people[id]
-      return {
-        item: person?.displayName || person?.name || "someone",
-        count: pages,
-        icon: person === undefined || person.name === "" ? null : (input.iconImages[iconKey(project, person.name)] ?? null),
-      }
-    }),
+    coauthors: coauthors
+      .slice(0, COAUTHORS_SHOWN)
+      .map(({ id, pages, project }) => ({ item: nameOf(id), count: pages, icon: iconOf(project, id) })),
+    partner:
+      partnerOf === undefined || partnership === null
+        ? null
+        : {
+            name: nameOf(partnerOf.id),
+            icon: iconOf(partnerOf.project, partnerOf.id),
+            pages: partnership.pages,
+            lines: partnership.lines,
+            page:
+              partnership.top === null
+                ? null
+                : {
+                    ...pageRef(origin, partnership.top.reading.page),
+                    lines: partnership.top.lines,
+                    preview: previewOf(partnership.top.reading.page),
+                  },
+          },
     notation: countNotation(myLines),
     longestLine: writtenLine(origin, input.iconImages, quotes.longest),
     firstLine: writtenLine(origin, input.iconImages, quotes.first),

@@ -1,7 +1,7 @@
 import { gsap } from "gsap"
 
 import { num } from "../slides/format"
-import { splitChars, typeIn } from "./typing"
+import { type Pause, splitChars, type Typed, typeIn } from "./typing"
 
 // 決まった並びの数。Math.random を使わないのは、録画するたびに同じ動きにしたいため。
 const noise = (index: number, salt: number): number => {
@@ -78,12 +78,62 @@ interface Typist {
   readonly links: LinkParts[]
 }
 
-// 一行のカードを打つ速さ。every は 1 文字の間隔、within は長い一行でも打ち終える秒数。
-const CARD_LANES = [
-  { every: 0.075, within: 2.4 },
-  { every: 0.05, within: 3.1 },
-  { every: 0.095, within: 2.7 },
-] as const
+// 一行のカードを打つ速さ (every は 1 文字のおよその秒数) と、手を止める具合。カードごとに別の人が打っているように変える。
+const CARD_LANES: readonly { readonly every: number; readonly pause: Pause }[] = [
+  { every: 0.17, pause: { chance: 0.45, seconds: 1.2 } },
+  { every: 0.13, pause: { chance: 0.3, seconds: 1.6 } },
+  { every: 0.21, pause: { chance: 0.5, seconds: 0.9 } },
+]
+
+// 打ち終えてから、カーソルと名前の札を残す秒数。すぐ消すと、名前を読む前に札が消える。
+const CARD_LINGER = 2.4
+
+interface TypedLink {
+  readonly link: HTMLElement
+  readonly marks: readonly HTMLElement[]
+  // この文字を打ったところで、リンクの見た目にする。
+  readonly trigger: HTMLElement | null
+}
+
+// 一行の中のリンクに、打つための括弧を足す。Cosense で書くときと同じく、[ から打ち、] を打ったところでリンクの色になる。
+// ハッシュタグは括弧を使わないので、# の次の 1 文字を打ったところでリンクの色にする。アイコンは 1 文字として出すので括弧を足さない。
+const bracketLinks = (root: HTMLElement): readonly { readonly link: HTMLElement; readonly marks: readonly HTMLElement[] }[] => {
+  const mark = (char: string): HTMLElement => {
+    const element = document.createElement("span")
+    element.className = "link-mark"
+    element.textContent = char
+    return element
+  }
+  return [...root.querySelectorAll<HTMLElement>("a.link:not(.icon), a.hashtag")].map((link) => {
+    if (!link.matches("a.link")) return { link, marks: [] }
+    const marks = [mark("["), mark("]")]
+    link.prepend(marks[0]!)
+    link.append(marks[1]!)
+    return { link, marks }
+  })
+}
+
+const linkTriggers = (links: ReturnType<typeof bracketLinks>): TypedLink[] =>
+  links.map(({ link, marks }) => {
+    const chars = [...link.querySelectorAll<HTMLElement>(".ch")]
+    return { link, marks, trigger: marks.length > 0 ? (chars.at(-1) ?? null) : (chars[1] ?? chars[0] ?? null) }
+  })
+
+// 打った時刻に合わせて、リンクの色を付け、カーソルが行を離れたところで括弧を消す (Cosense も、カーソルのない行では括弧を出さない)。
+const settleTypedLinks = (
+  timeline: gsap.core.Timeline,
+  links: readonly TypedLink[],
+  chars: readonly HTMLElement[],
+  typed: Typed,
+  leave: number,
+): void => {
+  for (const { link, marks, trigger } of links) {
+    const index = trigger === null ? -1 : chars.indexOf(trigger)
+    const at = index < 0 ? typed.end : typed.times[index]!
+    timeline.fromTo(link, { "--linked": 0 }, { "--linked": 1, duration: 0.001, ease: "none" }, at)
+    if (marks.length > 0) timeline.set(marks, { display: "none" }, leave)
+  }
+}
 
 // 次に出すまでの間 (返り値の差) を空けているのは、要素が一度に出てきて急いでいるように見えないようにするため。
 // order は、同じ画面の中で何番目の演出か。打ち込む行の速さを、行ごとに変えるのに使う。
@@ -147,32 +197,54 @@ const addMotion = (
       timeline.from(element, { attr: { x2: x1, y2: y1 }, duration: 1.3, ease: "elastic.out(1, 0.45)" }, at)
       return at + 0.03
     }
-    case "line":
-      timeline.from(element, { scaleX: 0, transformOrigin: "0% 50%", autoAlpha: 0 }, at)
-      return at + 0.08
+    case "said":
+      // 議論のやり取りを、書き込みが届くように 1 行ずつ出す。
+      timeline.from(element, { y: 12, autoAlpha: 0, duration: 0.5 }, at)
+      return at + 0.26
     case "type":
       timeline.from(element, { clipPath: "inset(0 100% 0 0)", duration: 0.8, ease: "steps(18)" }, at)
       return at + 0.14
     case "typecard": {
-      // 一行のカードの中身を、カードごとに違う速さで、同時に打つ。カーソルは名前の札つきで、見せ方は CSS (.line-cards)。
-      const lane = CARD_LANES[Number(element.dataset.lane ?? 0) % CARD_LANES.length]!
+      // 一行のカードの中身を、カードごとに違う速さで、同時に打つ。カーソルは名前の札つきで、見せ方は CSS (.peer-caret)。
+      const index = Number(element.dataset.lane ?? 0)
+      const lane = CARD_LANES[index % CARD_LANES.length]!
+      const links = bracketLinks(element)
       const chars = splitChars(element)
-      // 長い一行は数百文字あるので、1 文字の間隔を縮めて、ほかのカードと同じころに打ち終える。
-      const every = Math.max(0.012, Math.min(lane.every, lane.within / Math.max(1, chars.length)))
-      // 打ち終えたあとも札をしばらく残す。すぐ消すと、名前を読む前に札が消える。
-      typeIn(timeline, chars, at + 0.3, { every, salt: order, linger: 2.4 })
+      // カードの下で切れて見えない文字は打たずに、打ち終えたときに出す。長い一行は数百文字あり、見えないところを打つのを待たせないため。
+      const bottom = element.getBoundingClientRect().bottom
+      const cut = chars.findIndex((char) => char.getBoundingClientRect().top >= bottom)
+      const shown = cut < 0 ? chars : chars.slice(0, cut)
+      const typed = typeIn(timeline, shown, at + 0.3 + index * 0.35, { every: lane.every, salt: order, linger: CARD_LINGER, pause: lane.pause })
+      if (shown.length < chars.length) timeline.from(chars.slice(shown.length), { autoAlpha: 0, duration: 0.001, ease: "none" }, typed.end)
+      settleTypedLinks(timeline, linkTriggers(links), shown, typed, typed.end + CARD_LINGER)
       return at + 0.12
     }
-    case "typeline": {
-      // 行ごとに速さの違う人が、それぞれのカーソルで同時に書いているように見せる。
-      if (handed.has(element)) return at
-      // 打ち始めた行から、新しく書かれた行の印 (テロメア) を出す。
-      timeline.fromTo(element, { "--fresh": 0 }, { "--fresh": 1, duration: 0.25, ease: "none" }, at)
-      typeIn(timeline, splitChars(element), at, { every: 0.03 + ((order * 7) % 5) * 0.012, salt: order })
-      return at + 0.16
-    }
+    case "typeseq":
+      // まとめて typeLines で打つ。
+      return at
     default:
       return at
+  }
+}
+
+// まとめのカードは、上の行から順に 1 つのカーソルで打つ。行を打ち始める前に、新しい行の点と印 (テロメア) を出し、
+// 字下げする行は、Tab を押したように点を右へ寄せてから打つ。
+const SUMMARY_PAUSE: Pause = { chance: 0.25, seconds: 0.9 }
+
+const typeLines = (timeline: gsap.core.Timeline, lines: readonly HTMLElement[], at: number): void => {
+  let time = at
+  for (const [index, line] of lines.entries()) {
+    timeline.fromTo(line, { "--fresh": 0 }, { "--fresh": 1, duration: 0.2, ease: "none" }, time)
+    const indent = Number(line.style.getPropertyValue("--indent")) || 0
+    if (indent > 0) timeline.fromTo(line, { "--tab": 0 }, { "--tab": 1, duration: 0.22, ease: "power2.out" }, time + 0.3)
+    const last = index === lines.length - 1
+    const typed = typeIn(timeline, splitChars(line), time + (indent > 0 ? 0.6 : 0.3), {
+      every: 0.07,
+      salt: index + 3,
+      linger: last ? CARD_LINGER : 0.45,
+      pause: SUMMARY_PAUSE,
+    })
+    time = typed.end + 0.45
   }
 }
 
@@ -237,6 +309,9 @@ export const buildTimeline = (section: HTMLElement, handed: readonly Element[] =
     const off = blinkOut(timeline, typist.last.parts.caret, typist.last.caretAt, 2)
     settleLinks(timeline, typist.links, off + 0.15)
   }
+
+  const sequence = [...section.querySelectorAll<HTMLElement>('[data-a="typeseq"]')].filter((line) => !skip.has(line))
+  if (sequence.length > 0) typeLines(timeline, sequence, 0.45)
 
   // 数字のリールは、止まるまでカーソルを点けたままにし、止まってから点滅させて消し、括弧を畳む。
   for (const reels of section.querySelectorAll<HTMLElement>("[data-reel]")) {

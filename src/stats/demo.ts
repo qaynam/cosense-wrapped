@@ -21,12 +21,11 @@ const avatar = (colors: { readonly back: string; readonly shirt: string; readonl
 export const DEMO_AVATAR = avatar({ back: "#ffe45c", shirt: "#3d72f5", hair: "#342d9c" })
 
 const ME: Me = { id: "demo-user-0001", name: "tsumugi", displayName: "つむぎ", photoDataUrl: DEMO_AVATAR }
-const OTHERS = [
-  { id: "demo-user-0002", name: "kai", displayName: "かい", icon: avatar({ back: "#cfe0ff", shirt: "#2fae80", hair: "#5a3a22" }) },
-  { id: "demo-user-0003", name: "rin", displayName: "りん", icon: avatar({ back: "#ffd8e4", shirt: "#342d9c", hair: "#1f2328" }) },
-  { id: "demo-user-0004", name: "sora", displayName: "そら", icon: avatar({ back: "#d6f2e6", shirt: "#c4462f", hair: "#8a5a2b" }) },
-  { id: "demo-user-0005", name: "momo", displayName: "もも", icon: avatar({ back: "#fff1b8", shirt: "#d9487c", hair: "#3b2a55" }) },
-]
+const KAI = { id: "demo-user-0002", name: "kai", displayName: "かい", icon: avatar({ back: "#cfe0ff", shirt: "#2fae80", hair: "#5a3a22" }) }
+const RIN = { id: "demo-user-0003", name: "rin", displayName: "りん", icon: avatar({ back: "#ffd8e4", shirt: "#342d9c", hair: "#1f2328" }) }
+const SORA = { id: "demo-user-0004", name: "sora", displayName: "そら", icon: avatar({ back: "#d6f2e6", shirt: "#c4462f", hair: "#8a5a2b" }) }
+const MOMO = { id: "demo-user-0005", name: "momo", displayName: "もも", icon: avatar({ back: "#fff1b8", shirt: "#d9487c", hair: "#3b2a55" }) }
+const OTHERS = [KAI, RIN, SORA, MOMO]
 const PROJECTS = ["tsumugi-notes", "kitchen-lab", "book-circle", "open-garden", "tiny-tools"]
 // プロジェクトのいまの大きさ。書いたページより多ければよいので、数は決め打ちにする。
 const PROJECT_SIZES: Readonly<Record<string, { readonly pages: number; readonly members: number }>> = {
@@ -204,7 +203,7 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
   }
   for (let i = 0; i < 46; i++) {
     const project = rand.pick(PROJECTS)
-    pages.push(makePage(project, rand.pick(OTHERS).id, 0.3))
+    pages.push(makePage(project, rand.pick(OTHERS).id, 0.15))
   }
 
   const scriptPage = (project: string, title: string, fileName: string, code: readonly string[]): SourcePage => {
@@ -253,6 +252,48 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
       updated: newYear,
       userId: ME.id,
     })),
+  })
+
+  // 議論の画面のやり取りの見本。乱数の文では返信に見えないので、読書会の相談を決め打ちで書く。
+  // 行の終わりのアイコンは、Cosense の議論で書いた人が付ける印。
+  const thread: readonly (readonly [{ readonly id: string; readonly name: string }, string])[] = [
+    [KAI, "次の読書会で読む本を決めたい"],
+    [KAI, " 候補があれば、下に書いてください"],
+    [RIN, " [砂の本] と同じ作家の短編集はどうだろう"],
+    [ME, "  短編集なら、1 回に 2 編ずつ読めそう"],
+    [SORA, "  長いものも読みたい。夏休みに合わせるとか"],
+    [ME, "   夏なら [旅の記録: 海辺の町] で話した紀行文もいい"],
+    [MOMO, "    それ、ずっと読んでみたかった"],
+    [KAI, " 当日の進め方"],
+    [SORA, "  図書館の予約は引き受けます"],
+    [ME, "   助かります。返す日も書いておいてください"],
+    [RIN, "  場所はいつもの喫茶店でいい？"],
+    [ME, "   いいと思う。奥の席なら静かに話せる"],
+    [KAI, " では、短編集を先にして、夏に紀行文にしよう"],
+    [ME, "  賛成。日程のページも作っておく"],
+    [RIN, "   ありがとう、助かる"],
+    [MOMO, " 当日は焼き菓子を持っていきます"],
+    [ME, "  楽しみにしてる"],
+  ]
+  const threadAt = start + 101 * 86_400 + 21 * 3600
+  pages.push({
+    project: "book-circle",
+    id: `demo-page-${String(pages.length + 1).padStart(4, "0")}`,
+    title: "次の読書会で読む本",
+    created: threadAt,
+    updated: threadAt + thread.length * 300,
+    views: 64,
+    linkedFromCount: 3,
+    creatorId: KAI.id,
+    lines: [
+      { id: lineId(), text: "次の読書会で読む本", updated: threadAt, userId: KAI.id },
+      ...thread.map(([person, text], index) => ({
+        id: lineId(),
+        text: `${text} ${iconOf(person.name)}`,
+        updated: threadAt + (index + 1) * 300,
+        userId: person.id,
+      })),
+    ],
   })
 
   const isMine = mineThisYear(ME.id, year, timeZone)

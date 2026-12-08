@@ -51,6 +51,38 @@ export interface Streak {
   readonly end: IsoDate
 }
 
+// 月や曜日ごとの数。棒に指やマウスを置いたときに出す。activeDays は書いた日の数、pagesCreated はそのあいだに作ったページの数。
+export interface PeriodStats {
+  readonly chars: number
+  readonly lines: number
+  readonly pages: number
+  readonly pagesCreated: number
+  readonly activeDays: number
+}
+
+// 議論のページで、ほかの人の行のすぐ下にあなたが書いた行 (返信) を、前後の行ごと抜き出した 1 行。
+// text は Cosense の記法のままの文で、字下げと、書いた人の印に付けたアイコン ([name.icon]) を外してある。
+export interface ExchangeLine {
+  readonly text: string
+  readonly indent: number
+  readonly mine: boolean
+  readonly author: string
+  // 書いた人のアイコン (data: の URL)。読めなかったときは null で、頭文字の丸で出す。
+  readonly icon: string | null
+  // この行の前に、出していない行がある。
+  readonly gap: boolean
+}
+
+// 一番多くのページを一緒に書いた人。pages と lines は、その年に 2 人とも書いたページと、そこに 2 人が書いた行の数。
+// page は、そのうち 2 人の行が一番多いページで、lines はそのページの 2 人の行の数。
+export interface Partner {
+  readonly name: string
+  readonly icon: string | null
+  readonly pages: number
+  readonly lines: number
+  readonly page: (PageRef & { readonly lines: number; readonly preview: readonly PreviewLine[] }) | null
+}
+
 export interface NotationCounts {
   readonly links: number
   readonly hashtags: number
@@ -93,13 +125,15 @@ export interface WrappedData {
   readonly charsByWeekday: readonly number[]
   readonly charsByHour: readonly number[]
   readonly charsByDayOfYear: readonly number[]
+  readonly byMonth: readonly PeriodStats[]
+  readonly byWeekday: readonly PeriodStats[]
   // 暦のマスに指を置いたときに出す。その日にたくさん書いたページから 3 つまで。
   readonly pagesByDayOfYear: readonly (readonly PageRef[])[]
   // 時計の棒に指やマウスを置いたときに出す。その時間帯にたくさん書いたページから 3 つまで。
   readonly pagesByHour: readonly (readonly PageRef[])[]
   // 書いた文字の画面の背景に流す。字下げを外した行の書き出しを、1年の中から均等に選んでいる。
   readonly lineSnippets: readonly string[]
-  readonly topDay:{ readonly date: IsoDate; readonly chars: number } | null
+  readonly topDay: { readonly date: IsoDate; readonly chars: number } | null
   readonly longestStreak: Streak | null
   readonly topPages: readonly Ranked<PageRef>[]
   readonly newPages: readonly PageRef[]
@@ -115,7 +149,10 @@ export interface WrappedData {
   readonly mostViewed: readonly (Ranked<PageRef> & { readonly preview: readonly PreviewLine[] })[]
   readonly discussions: {
     readonly count: number
+    // 先頭は、返信の一番多いページ。残りは、加わった人の多い順。
     readonly pages: readonly (Ranked<PageRef> & { readonly people: number })[]
+    // 先頭のページのやり取り。返信が無ければ空。
+    readonly exchange: readonly ExchangeLine[]
     readonly topics: readonly Topic[]
   }
   readonly userScripts: {
@@ -133,6 +170,7 @@ export interface WrappedData {
   })[]
   // icon はその人のユーザーページのアイコン (data: の URL)。読めなかったときは null で、頭文字の丸で出す。
   readonly coauthors: readonly (Ranked<string> & { readonly icon: string | null })[]
+  readonly partner: Partner | null
   readonly notation: NotationCounts
   readonly longestLine: WrittenLine | null
   readonly firstLine: WrittenLine | null

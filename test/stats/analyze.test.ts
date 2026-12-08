@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { SourceLine, SourcePage, WrappedInput } from "../../src/model/source.js"
-import { buildWrapped, charsOf, coauthorIcons, iconKey, linkCandidates, quotedIcons } from "../../src/stats/analyze.js"
+import { buildWrapped, charsOf, coauthorIcons, exchangeIcons, iconKey, linkCandidates, quotedIcons } from "../../src/stats/analyze.js"
 import { demoInput } from "../../src/stats/demo.js"
 
 const ME = { id: "me-0001", name: "example-user", displayName: "Example", photoDataUrl: null }
@@ -138,6 +138,119 @@ describe("buildWrapped", () => {
     expect(data.discussions.count).toBe(1)
     expect(data.discussions.pages[0]).toMatchObject({ item: { title: "相談" }, people: 2, count: 1 })
     expect(data.discussions.topics.map((topic) => topic.name)).toEqual(["設計", "要相談"])
+  })
+
+  it("月と曜日ごとに、書いた文字・行・ページ・日と、作ったページを数える", () => {
+    const data = buildWrapped(
+      input([
+        page({
+          title: "三月",
+          lines: [line("三月", "2026-03-02T10:00:00"), line("あい", "2026-03-02T11:00:00"), line("うえお", "2026-03-04T11:00:00")],
+        }),
+        page({
+          title: "古いページ",
+          lines: [line("古いページ", "2025-12-01T10:00:00", OTHER), line("かき", "2026-03-02T12:00:00")],
+          creatorId: OTHER,
+        }),
+      ]),
+    )
+    // 3 月 2 日は月曜、3 月 4 日は水曜。
+    expect(data.byMonth[2]).toEqual({ chars: 9, lines: 4, pages: 2, pagesCreated: 1, activeDays: 2 })
+    expect(data.byMonth[3]).toEqual({ chars: 0, lines: 0, pages: 0, pagesCreated: 0, activeDays: 0 })
+    expect(data.byWeekday[1]).toEqual({ chars: 6, lines: 3, pages: 2, pagesCreated: 1, activeDays: 1 })
+    expect(data.byWeekday[3]).toEqual({ chars: 3, lines: 1, pages: 1, pagesCreated: 0, activeDays: 1 })
+  })
+
+  it("議論のやり取りは、ほかの人の行のすぐ下に書いた返信を、前後の行ごと上から出し、行の印のアイコンを外す", () => {
+    const third = "other-0003"
+    const people = {
+      [OTHER]: { name: "other-user", displayName: "Other" },
+      [third]: { name: "third-user", displayName: "Third" },
+    }
+    const thread = page({
+      title: "相談",
+      creatorId: OTHER,
+      lines: [
+        line("相談", "2026-04-01T10:00:00", OTHER),
+        line("[other-user.icon] どうしよう", "2026-04-01T10:00:00", OTHER),
+        line(" こうしたい [example-user.icon]", "2026-04-02T10:00:00"),
+        line(" 理由も書く", "2026-04-02T10:01:00"),
+        line("  なるほど [third-user.icon]", "2026-04-03T10:00:00", third),
+        line("別の話", "2026-04-03T11:00:00", OTHER),
+        line("code:a.js", "2026-04-03T11:00:00", OTHER),
+        line(" 長い議論", "2026-04-03T11:00:00", OTHER),
+        line("それで", "2026-04-04T10:00:00", OTHER),
+        line(" そうしよう", "2026-04-05T10:00:00"),
+      ],
+    })
+    const quiet = page({
+      title: "ひとこと",
+      creatorId: OTHER,
+      lines: [
+        line("ひとこと", "2026-04-01T10:00:00", OTHER),
+        line("書いた", "2026-04-01T10:00:00"),
+        line("見た", "2026-04-02T10:00:00", third),
+        line("見た", "2026-04-02T10:00:00", "other-0004"),
+      ],
+    })
+    // 加わった人は「ひとこと」のほうが多いが、返信のある「相談」を先頭にする。
+    const image = "data:image/png;base64,AAAA"
+    const data = buildWrapped(
+      input([quiet, thread], { people, iconImages: { [iconKey("sample-project", "third-user")]: image } }),
+    )
+    expect(data.discussions.pages.map((entry) => entry.item.title)).toEqual(["相談", "ひとこと"])
+    expect(data.discussions.exchange).toEqual([
+      { text: "どうしよう", indent: 0, mine: false, author: "Other", icon: null, gap: false },
+      { text: "こうしたい", indent: 1, mine: true, author: "Example", icon: null, gap: false },
+      { text: "理由も書く", indent: 1, mine: true, author: "Example", icon: null, gap: false },
+      { text: "なるほど", indent: 2, mine: false, author: "Third", icon: image, gap: false },
+      { text: "それで", indent: 0, mine: false, author: "Other", icon: null, gap: true },
+      { text: "そうしよう", indent: 1, mine: true, author: "Example", icon: null, gap: false },
+    ])
+    expect(exchangeIcons([quiet, thread], ME, 2026, TZ, people)).toEqual([
+      { project: "sample-project", user: "other-user" },
+      { project: "sample-project", user: "third-user" },
+    ])
+  })
+
+  it("やり取りは 7 行までにし、長い行は 40 文字で切る", () => {
+    const lines = [line("長い議論", "2026-04-01T10:00:00", OTHER)]
+    for (let index = 0; index < 6; index++) {
+      lines.push(line(`問い ${index}`, "2026-04-01T10:00:00", OTHER), line("答".repeat(45), "2026-04-02T10:00:00"))
+    }
+    const data = buildWrapped(input([page({ title: "長い議論", creatorId: OTHER, lines })]))
+    expect(data.discussions.exchange).toHaveLength(7)
+    expect(data.discussions.exchange[1]?.text).toBe(`${"答".repeat(39)}…`)
+  })
+
+  it("一番多くのページを一緒に書いた人と、2 人で書いたページ数と行数、2 人の行が一番多いページを出す", () => {
+    const third = "other-0003"
+    const pages = [
+      page({
+        title: "多い",
+        lines: [
+          line("多い", "2026-05-01T10:00:00"),
+          line("自分の行", "2026-05-01T10:00:00"),
+          line("相手の行", "2026-05-02T10:00:00", OTHER),
+          line("相手の行", "2026-05-02T10:00:00", OTHER),
+          line("三人目の行", "2026-05-02T10:00:00", third),
+          line("去年の相手の行", "2025-05-02T10:00:00", OTHER),
+          line("", "2026-05-02T10:00:00", OTHER),
+        ],
+      }),
+      page({ title: "少ない", lines: [line("少ない", "2026-05-01T10:00:00"), line("相手の行", "2026-05-03T10:00:00", OTHER)] }),
+      page({ title: "三人目だけ", lines: [line("三人目だけ", "2026-05-01T10:00:00"), line("行", "2026-05-03T10:00:00", third)] }),
+    ]
+    const people = { [OTHER]: { name: "other-user", displayName: "Other" } }
+    const data = buildWrapped(input(pages, { people }))
+    expect(data.partner).toMatchObject({ name: "Other", icon: null, pages: 2, lines: 4, page: { title: "多い", lines: 3 } })
+    expect(data.partner?.page?.preview[0]).toEqual({ text: "自分の行", indent: 0 })
+  })
+
+  it("一緒に書いた人がいなければ、議論のやり取りも一緒に書いた人も出さない", () => {
+    const data = buildWrapped(input([page({ title: "ひとり", lines: [line("ひとり", "2026-05-01T10:00:00")] })]))
+    expect(data.partner).toBeNull()
+    expect(data.discussions.exchange).toEqual([])
   })
 
   it("自分が書いた code:script.js と、ユーザーページが読み込むスクリプトを見つける", () => {
@@ -370,5 +483,9 @@ describe("demoInput", () => {
     expect(first.longestStreak?.days).toBeGreaterThan(1)
     expect(first.coauthors.length).toBeGreaterThan(0)
     for (const coauthor of first.coauthors) expect(coauthor.icon).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(first.partner?.page).not.toBeNull()
+    expect(first.discussions.exchange.some((said) => said.mine)).toBe(true)
+    expect(first.discussions.exchange.some((said) => !said.mine)).toBe(true)
+    for (const said of first.discussions.exchange) expect(said.icon).toMatch(/^data:image\/svg\+xml;base64,/)
   })
 })

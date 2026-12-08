@@ -88,9 +88,20 @@ body {
 .headline,
 .lede,
 .note,
+.remark,
 .card-title,
 .summary-lines {
   word-break: auto-phrase;
+}
+
+/* 読み上げだけに渡す文字。 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* 「最長 130日連続」を空白で分けない。分けると「最長」だけが行の終わりに残る。 */
@@ -115,15 +126,25 @@ body {
   text-wrap: balance;
 }
 
-/* ページのタイトルは長いことがあるので、見出しのリンクは折り返し、長ければ小さくする。 */
+/*
+ * ページのタイトルは長いことがあるので、見出しのリンクは折り返し、長ければ小さくする。
+ * 折り返す見出しでは、リンクを行の中の箱 (inline) にして、下線を折り返したどの行の下にも 1 本ずつ引く (clone)。
+ * text-decoration にしないのは、打つために 1 文字ずつ箱に分けた文字では、線が文字ごとに描かれて継ぎ目が見えるため。
+ */
 .headline-link .br {
-  max-width: 100%;
+  display: inline;
   white-space: normal;
 }
 
 .headline-link .br-text {
-  min-width: 0;
   overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.headline-link .br::after {
+  display: inline-block;
+  vertical-align: -0.08em;
 }
 
 .headline-long {
@@ -158,6 +179,15 @@ body {
   font-size: 0.92rem;
   line-height: 1.75;
   opacity: 0.8;
+}
+
+/* 画面の操作の説明。頭に ※ を付け、本文より小さくして、数字や見出しの邪魔をしない。 */
+.remark {
+  max-width: 46em;
+  margin: 0.9em 0 0;
+  font-size: 0.74rem;
+  line-height: 1.6;
+  opacity: 0.72;
 }
 
 .headline-center {
@@ -248,13 +278,13 @@ body {
   white-space: nowrap;
 }
 
+/* 括弧の太さは中の文字に合わせる。細い括弧は、太い見出しの中で文字と別のものに見える。 */
 .br-mark {
   display: inline-block;
   max-width: 1em;
   overflow: hidden;
   color: var(--br);
-  font-weight: 300;
-  font-stretch: 75%;
+  font-weight: inherit;
 }
 
 .br-open {
@@ -320,7 +350,7 @@ body {
   right: calc(-0.05em - 1px);
   width: max(2px, 0.06em);
   background: var(--type-caret, currentColor);
-  opacity: var(--caret, 0);
+  opacity: calc(var(--caret, 0) * var(--beat, 1));
   pointer-events: none;
 }
 
@@ -676,11 +706,6 @@ body {
   outline-offset: 1px;
 }
 
-.cal-hint {
-  margin-top: 0.4em;
-  font-size: 0.82rem;
-}
-
 .say-touch {
   display: none;
 }
@@ -814,6 +839,14 @@ body {
 .bar-top .bar-fill {
   background: var(--link);
   opacity: 1;
+}
+
+.bar.is-peeked .bar-fill {
+  opacity: 0.6;
+}
+
+.bar-top.is-peeked .bar-fill {
+  opacity: 0.8;
 }
 
 .bar-label {
@@ -988,7 +1021,7 @@ body {
   text-align: center;
 }
 
-#linked .note {
+#linked .remark {
   margin-inline: auto;
 }
 
@@ -1147,6 +1180,10 @@ body {
   opacity: 0.3;
 }
 
+.viewed-list li:first-child .rank {
+  opacity: 0.85;
+}
+
 .list.viewed-list a {
   flex: 1;
 }
@@ -1159,9 +1196,13 @@ body {
   opacity: 0.75;
 }
 
-.viewed-list li.is-peeked a,
-[data-preview].is-peeked .br-text {
+/* 見出しの下線はもとから引いてあるので、置いたところは同じ線を太くして示す。別の下線を重ねると 2 重に見える。 */
+.viewed-list li.is-peeked a {
   text-decoration: underline;
+}
+
+[data-preview].is-peeked .br-text {
+  background-size: calc(var(--view) * 100%) 0.12em;
 }
 
 /* 長く押したときに、ブラウザのリンクのメニューを出さない。出すと、ページの始めの行が隠れる。 */
@@ -1339,29 +1380,63 @@ body {
   margin-top: 0;
 }
 
-/* 行の左の色の帯は、その行を書いた人 */
-.telomere {
+/*
+ * 議論のやり取り。Cosense のページの行のまま、字下げの点と、行の終わりの書いた人のアイコンで見せる。
+ * あなたの行は、左にテロメア (Cosense で、新しく書いた行の印) と同じ色の線を引いて、返信だと分かるようにする。
+ */
+.exchange {
   display: grid;
-  gap: 9px;
-  margin: 0;
+  gap: 0.35em;
+  margin: 0.4em 0 0;
   padding: 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
   list-style: none;
 }
 
-.telomere li {
-  display: flex;
-  align-items: center;
-  height: 14px;
-  padding-left: calc(10px + var(--indent) * 1.4em);
-  border-left: 4px solid var(--author);
+.said {
+  position: relative;
+  padding-left: calc(0.9em + var(--indent) * 1.2em);
+  overflow-wrap: anywhere;
 }
 
-.telomere i {
-  display: block;
-  width: var(--w);
-  height: 8px;
-  background: #e6e7ea;
-  border-radius: 4px;
+.said::before {
+  content: "";
+  position: absolute;
+  top: 0.68em;
+  left: calc(0.25em + var(--indent) * 1.2em);
+  width: 0.26em;
+  height: 0.26em;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.said-mine::after {
+  content: "";
+  position: absolute;
+  top: 0.15em;
+  bottom: 0.15em;
+  left: -12px;
+  width: 4px;
+  background: var(--mint);
+  border-radius: 2px;
+}
+
+.said .icon {
+  margin-left: 0.3em;
+  vertical-align: -0.32em;
+}
+
+.said .icon-photo {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.said-gap {
+  padding-left: 0.9em;
+  line-height: 0.8;
+  letter-spacing: 0.2em;
+  color: var(--ink-soft);
 }
 
 /* ---------- スクリプト (Cosense のコードブロック) ---------- */
@@ -1393,10 +1468,6 @@ body {
 
 .codeblock figcaption small {
   opacity: 0.7;
-}
-
-.say-narrow {
-  display: none;
 }
 
 .codeblock ol {
@@ -1608,12 +1679,31 @@ body {
 
 /* 字下げの深さを、Cosense の箇条書きの点と字下げのまま並べる */
 .indents li {
+  position: relative;
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 10px;
   align-items: center;
   margin: 10px 0;
   padding-left: calc(var(--indent) * 1.2em);
+}
+
+/* 字下げの空きに、段の数を出す。空きの 1 段ごとに細い目盛りを引き、点のすぐ左に数を置く。 */
+.indent-steps {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: calc(var(--indent) * 1.2em);
+  height: 1.3em;
+  padding-right: 0.3em;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.3em;
+  color: var(--ink-soft);
+  text-align: right;
+  background: repeating-linear-gradient(to right, color-mix(in srgb, var(--ink-soft) 30%, transparent) 0 1px, transparent 1px 1.2em) 0 0 / calc((var(--indent) - 1) * 1.2em + 1px) 100% no-repeat;
+  box-sizing: border-box;
+  translate: 0 -50%;
 }
 
 .dot {
@@ -1657,11 +1747,12 @@ body {
  * 札を別の要素にせず、カーソルと同じ疑似要素に描くのは、カーソルが打った文字に付いて動くと、札も一緒に動くようにするため。
  * 疑似要素の左の縁が線で、上の 1 行ぶんだけに色を敷いて札にする。
  */
-.line-cards {
+.peer-caret {
   --peer: color-mix(in srgb, var(--mint) 78%, var(--ink));
 }
 
-.line-card .rendered .ch::after {
+/* 止まっているあいだの点滅 (--beat) は線だけにして、札は出したままにする。 */
+.peer-caret .ch::after {
   content: var(--peer-name, "");
   top: -0.95em;
   bottom: 0.03em;
@@ -1669,11 +1760,21 @@ body {
   left: calc(100% + 0.05em);
   width: auto;
   padding: 0 0.4em;
-  font: 700 0.6em/1.35 var(--font-body);
+  font: 700 min(0.6em, 13px)/1.35 var(--font-body);
   color: #fff;
   white-space: nowrap;
-  border-left: 2px solid var(--peer);
+  border-left: 2px solid color-mix(in srgb, var(--peer) calc(var(--beat, 1) * 100%), transparent);
   background: linear-gradient(var(--peer), var(--peer)) 0 0 / 100% 1.35em no-repeat;
+  opacity: var(--caret, 0);
+}
+
+/* 打っているあいだのリンク。] を打つまでは地の文の色で、打つとリンクの色になる (--linked)。括弧は Cosense の編集中と同じく薄く出す。 */
+.peer-caret .rendered :is(a.link, a.hashtag):not(.icon) {
+  color: color-mix(in srgb, var(--link) calc(var(--linked, 1) * 100%), var(--ink));
+}
+
+.link-mark {
+  opacity: 0.5;
 }
 
 .line-card .card-sub a {
@@ -1749,12 +1850,122 @@ body {
   font-size: 1.2rem;
 }
 
+/*
+ * 一番多くのページを一緒に書いた人を大きく出し、2 人で一番書き込んだページを Cosense のページ一覧のカードの形で並べる。
+ * ほかに一緒に書いた人は、下に小さく並べる。
+ */
+.partner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+  max-width: 920px;
+  margin: 1.1em auto 0;
+}
+
+.partner-who {
+  display: grid;
+  justify-items: center;
+  gap: 0.7em;
+  text-align: center;
+}
+
+.partner-face {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.partner-face .icon-l {
+  width: clamp(4.6em, 11vw, 7.4em);
+  height: clamp(4.6em, 11vw, 7.4em);
+  font-size: clamp(1.4rem, 3vw, 2.4rem);
+}
+
+.partner-face b {
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 2.6vw, 2rem);
+  font-weight: 800;
+}
+
+.partner-stats {
+  margin: 0;
+}
+
+.partner-page {
+  justify-self: start;
+  width: min(100%, 300px);
+  margin: 0;
+}
+
+.partner-page figcaption {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.page-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  overflow: hidden;
+  color: var(--ink);
+  text-decoration: none;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 12%),
+    0 10px 28px rgb(0 0 0 / 9%);
+}
+
+.page-card-title {
+  margin-bottom: 0.55em;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* 行は 1 行ずつ省略記号で切るため overflow を隠している。そのままだとグリッドの行がカードの高さに合わせて縮み、字の上が欠けるので、行の高さは中身に合わせる。 */
+.page-card-lines {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 3px;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.page-card-line {
+  padding-left: calc(var(--indent) * 1em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-card .n-link {
+  color: var(--link);
+}
+
+.people-more {
+  margin-top: 1.3em;
+  text-align: center;
+}
+
+.people-more .eyebrow {
+  margin-bottom: 0.2em;
+}
+
 .people {
   display: flex;
   flex-wrap: wrap;
-  gap: 28px 36px;
+  gap: 18px 30px;
   justify-content: center;
-  margin: 1.6em 0 0;
+  margin: 0.6em 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1775,14 +1986,13 @@ body {
   }
 }
 
-.people .icon-l {
-  width: clamp(3.4em, 9vw, 5em);
-  height: clamp(3.4em, 9vw, 5em);
-  font-size: clamp(1.2rem, 2.4vw, 1.6rem);
+.people .icon-m {
+  width: clamp(2.4em, 5vw, 3.2em);
+  height: clamp(2.4em, 5vw, 3.2em);
 }
 
 .people b {
-  font-size: 1.1rem;
+  font-size: 0.95rem;
 }
 
 .people li:nth-child(2) .icon {
@@ -1800,6 +2010,7 @@ body {
 
 .people small {
   font-family: var(--font-mono);
+  font-size: 0.75rem;
   opacity: 0.7;
 }
 
@@ -1833,16 +2044,17 @@ body {
   list-style: none;
 }
 
+/* --tab は、字下げする行を打つ前に Tab を押して点を右へ寄せる動き (motion.ts の typeLines)。 */
 .summary-lines li {
   position: relative;
-  padding-left: calc(1.1em + var(--indent) * 1.4em);
+  padding-left: calc(1.1em + var(--indent) * var(--tab, 1) * 1.4em);
 }
 
 .summary-lines li::before {
   content: "";
   position: absolute;
   top: 0.68em;
-  left: calc(0.3em + var(--indent) * 1.4em);
+  left: calc(0.3em + var(--indent) * var(--tab, 1) * 1.4em);
   width: 0.26em;
   height: 0.26em;
   background: var(--ink);
@@ -1863,25 +2075,6 @@ body {
   opacity: calc(var(--fresh, 1) * 0.85);
 }
 
-/* 行ごとに、別の人のカーソルの色で打つ。 */
-.summary .card-title {
-  --type-caret: var(--ink);
-}
-.summary-lines li:nth-child(5n + 1) {
-  --type-caret: var(--link);
-}
-.summary-lines li:nth-child(5n + 2) {
-  --type-caret: var(--badge-ink);
-}
-.summary-lines li:nth-child(5n + 3) {
-  --type-caret: var(--mint);
-}
-.summary-lines li:nth-child(5n + 4) {
-  --type-caret: var(--code);
-}
-.summary-lines li:nth-child(5n + 5) {
-  --type-caret: var(--rose);
-}
 
 /* ---------- 画像で保存 ---------- */
 
@@ -2524,22 +2717,27 @@ body {
     display: none;
   }
 
-  /* 2 人ずつ並べる。幅に任せると 3 人と 1 人に分かれて、1 人だけ取り残される。 */
-  .people li {
-    flex: 0 0 40%;
+  .partner {
+    gap: 18px;
   }
 
-  .say-wide {
-    display: none;
+  .partner-page {
+    justify-self: center;
+    width: min(100%, 260px);
   }
 
-  .say-narrow {
-    display: inline;
+  .page-card {
+    max-height: 150px;
+  }
+
+  .people {
+    gap: 12px 18px;
   }
 
   .charts,
   .split,
   .discuss,
+  .partner,
   .codes,
   .notation {
     grid-template-columns: minmax(0, 1fr);

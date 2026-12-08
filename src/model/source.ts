@@ -83,7 +83,7 @@ export interface WrappedInput {
   readonly userPages: readonly UserPageText[]
   // 一緒に書いた人。キーはユーザーの id。
   readonly people: Readonly<Record<string, Person>>
-  // 引用する一行に出てくるアイコンと、一緒に書いた人のアイコンの画像 (data: の URL)。
+  // 引用する一行に出てくるアイコンと、一緒に書いた人・議論のやり取りに出る人のアイコンの画像 (data: の URL)。
   // 取れなかったアイコンは入らず、一行では名前の文字、人の丸では頭文字で出す。
   readonly iconImages: Readonly<Record<IconKey, string>>
   readonly projectSizes: Readonly<Record<string, ProjectSize>>

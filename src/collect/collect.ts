@@ -9,7 +9,7 @@ import { Effect, Option, Redacted, Ref, Schema } from "effect"
 
 import type { IconKey, IncomingLinks, Me, PageKey, Person, ProjectSize, SourcePage, UserPageText, WrappedInput } from "../model/source.js"
 import { pageKey, SourcePage as SourcePageSchema } from "../model/source.js"
-import { coauthorIcons, iconKey, LINKING_PAGES, linkCandidates, quotedIcons, titleKey } from "../stats/analyze.js"
+import { coauthorIcons, exchangeIcons, iconKey, LINKING_PAGES, linkCandidates, quotedIcons, titleKey } from "../stats/analyze.js"
 import { uniqueBy } from "../stats/tally.js"
 import { localDate, yearCutoff } from "../stats/time.js"
 import { Cache } from "./cache.js"
@@ -272,7 +272,11 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
       users.flat().flatMap((user) => (user.displayName === "" && user.name === "" ? [] : [[user.id, user]])),
     )
     const icons = uniqueBy(
-      [...quotedIcons(pages, me, year, timeZone), ...coauthorIcons(pages, me, year, timeZone, people)],
+      [
+        ...quotedIcons(pages, me, year, timeZone),
+        ...coauthorIcons(pages, me, year, timeZone, people),
+        ...exchangeIcons(pages, me, year, timeZone, people),
+      ],
       (icon) => iconKey(icon.project, icon.user),
     )
     const imagesAdvanced = yield* counting("photo", 1 + icons.length)

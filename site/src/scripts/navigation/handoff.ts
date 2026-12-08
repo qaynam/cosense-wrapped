@@ -487,6 +487,7 @@ const monthColumns: Make = ({ to, view }) => {
 }
 
 // 月と曜日 → 時刻: 一番長かった月の棒が丸まって時計の輪になる。時間帯の棒は、そこから弾むように伸びる (motion.ts の sprout)。
+// 地は棒と別に動かし、真ん中から開く。
 const barToRing: Make = ({ from, to, layer, view }) => {
   const bar = first(from, ".bars-12 .bar-top .bar-fill") ?? first(from, ".bars-12 .bar-fill")
   const face = to.querySelector<SVGSVGElement>(".clock")
@@ -500,9 +501,9 @@ const barToRing: Make = ({ from, to, layer, view }) => {
   timeline.set(to, { zIndex: 2 }, 0)
   timeline.set(bar, { autoAlpha: 0 }, FIRST)
   timeline.to(contentOf(from), { autoAlpha: 0, duration: 0.3, ease: "power1.out" }, 0)
-  // 次の画面の地は、棒のところから左右へ開く。2 枚を重ねて薄めると、2 つの色が混ざった濁った色が見える。
-  const barX = center(boxOf(bar)).x
-  drive(timeline, 0, 0.9, (t) => clip(to, between(lerp(barX, 0, t), lerp(barX, view.width, t), view)), SETTLE)
+  // 次の画面の地は、棒の位置とは別に、画面の真ん中から左右へ開く。2 枚を重ねて薄めると、2 つの色が混ざった濁った色が見える。
+  const middle = view.width / 2
+  drive(timeline, 0, 0.9, (t) => clip(to, between(lerp(middle, 0, t), lerp(middle, view.width, t), view)), SETTLE)
   timeline.to(
     ghost,
     { left: target.left, top: target.top, width: target.width, height: target.height, borderRadius: "50%", duration: 0.85, ease: SETTLE },
@@ -672,7 +673,9 @@ const cardsToCards: Make = ({ from, to, layer }) => {
   if (sources.length === 0 || targets.length === 0) return null
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
-  timeline.fromTo(to, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6, ease: "power1.out", immediateRender: false }, 0.15)
+  // 次の画面は、薄め始める 0.15 秒まで待たずに、はじめから隠しておく。待つと、そのあいだ次の画面が前の画面の見出しの上に一瞬出て、見出しがちらつく。
+  timeline.set(to, { autoAlpha: 0 }, FIRST)
+  timeline.to(to, { autoAlpha: 1, duration: 0.6, ease: "power1.out" }, 0.15)
   timeline.to(contentOf(from), { autoAlpha: 0, duration: 0.3, ease: "power1.out" }, 0)
   for (const [index, card] of targets.entries()) {
     const ghost = copy(layer, sources[Math.min(index, sources.length - 1)]!, from, { frame: true })
@@ -684,12 +687,12 @@ const cardsToCards: Make = ({ from, to, layer }) => {
   return { timeline, handed: targets, buildAt: 0.35 }
 }
 
-// 一行 → 人: 一行のカードが丸く縮んで、一緒に書いた人の丸になる。丸のところから次の画面の色が広がる。
+// 一行 → 人: 一行のカードが丸く縮んで、一緒に書いた人の丸になる (最初のカードが一番一緒に書いた人の大きな丸)。丸のところから次の画面の色が広がる。
 const cardsToFaces: Make = (stage) => {
   const { from, to, layer, view } = stage
   const sources = shown(from, ".line-card")
-  const icons = shown(to, ".people li .icon")
-  const people = icons.map((icon) => icon.closest("li")).filter((item): item is HTMLLIElement => item !== null)
+  const icons = shown(to, ".partner-face .icon, .people li .icon")
+  const people = icons.map((icon) => icon.closest<HTMLElement>(".partner-face, li")).filter((item) => item !== null)
   if (sources.length === 0 || icons.length === 0) return null
   const timeline = gsap.timeline({ paused: true })
   swap(timeline, stage, 0.85)
