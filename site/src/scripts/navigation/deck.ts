@@ -1,6 +1,7 @@
 import { gsap } from "gsap"
 
 import { initialWheel, type Step, stepWheel, swipeStep, tapStep, wheelPixels } from "./gesture"
+import { clearShapes, type Handoff, handoff } from "./handoff"
 
 export interface Deck {
   readonly go: (target: number) => void
@@ -11,31 +12,15 @@ export interface Deck {
 
 export interface DeckOptions {
   readonly sections: readonly HTMLElement[]
-  readonly builds: readonly gsap.core.Timeline[]
+  // 画面の中の演出を作る。入るたびに作り直すのは、前の画面から運ばれてくる要素が、入ってきた組によって違うため。
+  readonly build: (section: HTMLElement, handed: readonly Element[]) => gsap.core.Timeline
   readonly start: number
   readonly onChange: (index: number) => void
 }
 
-// 上下に滑らせずに、真ん中の小さな枠 (ページ一覧のタイル) から広げるのは、画面を下っている感じを出さず、
-// ページを 1 枚ずつ開いている感じにするため。
-export const insetAt = (open: number): string => {
-  const closed = 1 - open
-  return `inset(${41 * closed}% ${38 * closed}% ${41 * closed}% ${38 * closed}% round ${14 * closed}px)`
-}
-
-// clip-path の文字列を GSAP に渡さないのは、ブラウザが inset(41% 38% 41% 38%) を inset(41% 38%) と
-// 短くして返し、始めと終わりの数の並びがずれて、真ん中ではなく左下の角から広がるため。
-const reveal = (section: HTMLElement, from: number, to: number, vars: gsap.TweenVars): gsap.core.Tween => {
-  const state = { open: from }
-  section.style.clipPath = insetAt(from)
-  return gsap.to(state, {
-    open: to,
-    ...vars,
-    onUpdate: () => {
-      section.style.clipPath = insetAt(state.open)
-    },
-  })
-}
+// 戻るときに、画面の中の演出を巻き戻す長さ (秒)。切り替えより短くして、切り替えが本体に見えるようにする。
+const REWIND = 0.45
+const NARROW = 720
 
 const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -51,63 +36,100 @@ const hide = (section: HTMLElement): void => {
   section.setAttribute("aria-hidden", "true")
 }
 
-const innerOf = (section: HTMLElement): HTMLElement | null => section.querySelector<HTMLElement>(".slide-inner")
+const createLayer = (): HTMLElement => {
+  const layer = document.createElement("div")
+  layer.className = "handoff"
+  layer.setAttribute("aria-hidden", "true")
+  document.body.append(layer)
+  return layer
+}
 
-export const createDeck = ({ sections, builds, start, onChange }: DeckOptions): Deck => {
+const rewind = (timeline: gsap.core.Timeline): void => {
+  if (timeline.time() > 0) timeline.timeScale(Math.max(1, timeline.time() / REWIND)).reverse()
+}
+
+export const createDeck = ({ sections, build, start, onChange }: DeckOptions): Deck => {
   let current = start
   let busy = false
+  const layer = createLayer()
+  const builds = new Map<HTMLElement, gsap.core.Timeline>()
+
+  // revert で、前に入ったときの演出が残した値を消してから作る。残したまま作ると、途中の位置を終わりの位置として覚えてしまう。
+  const rebuild = (section: HTMLElement, handed: readonly Element[] = []): gsap.core.Timeline => {
+    builds.get(section)?.revert()
+    const timeline = build(section, handed)
+    builds.set(section, timeline)
+    return timeline
+  }
+
+  const unbuild = (section: HTMLElement): void => {
+    builds.get(section)?.revert()
+    builds.delete(section)
+  }
 
   for (const section of sections) hide(section)
   show(sections[current]!)
-  if (reducedMotion()) builds[current]?.progress(1)
-  else builds[current]?.play(0)
+  const opening = rebuild(sections[current]!)
+  if (reducedMotion()) opening.progress(1)
+  else opening.play(0)
+
+  const settle = (left: HTMLElement, target: number, used: Handoff | null): void => {
+    hide(left)
+    used?.timeline.revert()
+    layer.replaceChildren()
+    for (const section of sections) clearShapes(section)
+    current = target
+    busy = false
+    onChange(current)
+  }
 
   const go = (target: number): void => {
     if (busy || target === current || target < 0 || target >= sections.length) return
     busy = true
     const from = sections[current]!
     const to = sections[target]!
-    const build = builds[target]
-    const forward = target > current
-    builds[current]?.pause()
-
-    const finish = (): void => {
-      hide(from)
-      gsap.set([from, to], { clearProps: "clipPath,zIndex,opacity,visibility" })
-      const fromInner = innerOf(from)
-      const toInner = innerOf(to)
-      if (fromInner !== null) gsap.set(fromInner, { clearProps: "transform,opacity,visibility" })
-      if (toInner !== null) gsap.set(toInner, { clearProps: "transform,opacity,visibility" })
-      current = target
-      busy = false
-      onChange(current)
-    }
-
+    builds.get(from)?.pause()
     show(to)
+
     if (reducedMotion()) {
-      build?.progress(1)
-      gsap.set(to, { zIndex: 2 })
-      gsap.fromTo(to, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.25, ease: "none", onComplete: finish })
+      rebuild(to).progress(1)
+      gsap.fromTo(
+        to,
+        { autoAlpha: 0, zIndex: 2 },
+        {
+          autoAlpha: 1,
+          duration: 0.25,
+          ease: "none",
+          onComplete: () => {
+            gsap.set(to, { clearProps: "opacity,visibility,zIndex" })
+            settle(from, target, null)
+          },
+        },
+      )
       return
     }
-    if (forward) {
-      build?.pause(0)
-      gsap.set(to, { zIndex: 2 })
-      gsap
-        .timeline({ onComplete: finish })
-        .to(innerOf(from), { scale: 0.94, autoAlpha: 0, duration: 0.42, ease: "power2.in" }, 0)
-        .add(reveal(to, 0, 1, { duration: 0.82, ease: "expo.inOut" }), 0)
-        .add(() => void build?.play(0), 0.4)
+
+    const view = { width: window.innerWidth, height: window.innerHeight }
+    const phone = view.width < NARROW
+    if (target > current) {
+      // 運び先の位置は、演出をかける前の、置かれたままの位置で測る。
+      unbuild(to)
+      const used = handoff({ from, to, layer, view, phone })
+      const entering = rebuild(to, used.handed)
+      used.timeline.eventCallback("onComplete", () => settle(from, target, used))
+      used.timeline.time(0.002).play()
+      gsap.delayedCall(used.buildAt, () => void entering.play(0))
       return
     }
-    build?.progress(1).pause()
-    gsap.set(from, { zIndex: 2 })
-    gsap.set(to, { zIndex: 1 })
-    gsap
-      .timeline({ onComplete: finish })
-      .add(reveal(from, 1, 0, { duration: 0.7, ease: "expo.inOut" }), 0)
-      .to(from, { autoAlpha: 0, duration: 0.2 }, 0.5)
-      .fromTo(innerOf(to), { scale: 0.94, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.6, ease: "expo.out" }, 0.2)
+
+    // 戻るときは、戻り先から今の画面へ進む切り替えを作り、終わりの状態から逆に流す。
+    unbuild(from)
+    rebuild(to).progress(1)
+    const used = handoff({ from: to, to: from, layer, view, phone })
+    const leaving = rebuild(from, used.handed).progress(1)
+    used.timeline.eventCallback("onReverseComplete", () => settle(from, target, used))
+    used.timeline.progress(1).reverse()
+    rewind(leaving)
   }
 
   return {
@@ -125,7 +147,8 @@ const INTERACTIVE = "a, button, input, label, select, textarea, summary, [data-s
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
 
-export const attachInputs = (deck: Deck, surface: HTMLElement): void => {
+// holding は、暦のマスに指を置いて日付を見ているあいだ true になる。そのあいだの指の動きは、払ったうちに入れない。
+export const attachInputs = (deck: Deck, surface: HTMLElement, holding: () => boolean = () => false): void => {
   let wheel = initialWheel
   window.addEventListener(
     "wheel",
@@ -178,6 +201,11 @@ export const attachInputs = (deck: Deck, surface: HTMLElement): void => {
   surface.addEventListener("touchend", (event) => {
     const point = event.changedTouches[0]
     if (touch === null || point === undefined) return
+    if (holding()) {
+      touch = null
+      swiped = true
+      return
+    }
     const direction = swipeStep(point.clientX - touch.x, point.clientY - touch.y, event.timeStamp - touch.at)
     touch = null
     if (direction === 0) return

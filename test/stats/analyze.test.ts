@@ -183,6 +183,38 @@ describe("buildWrapped", () => {
     expect(data.longestLine?.html).toContain('href="https://scrapbox.io/sample-project/%E3%83%AA%E3%83%B3%E3%82%AF"')
     expect(data.longestLine?.html).toContain("<strong>太字</strong>")
   })
+
+  it("日ごとに、その日たくさん書いたページの名前を 3 つまで返す", () => {
+    const at = "2026-03-01T10:00:00"
+    const data = buildWrapped(
+      input([
+        page({ title: "中", lines: [line("中", at), line("あいうえお", at)] }),
+        page({ title: "多い", lines: [line("多い", at), line("あいうえおかきくけこさしすせそ", at)] }),
+        page({ title: "最小", lines: [line("最小", at)] }),
+        page({ title: "少し", lines: [line("少し", at), line("あ", at)] }),
+      ]),
+    )
+    expect(data.titlesByDayOfYear).toHaveLength(365)
+    expect(data.titlesByDayOfYear[59]).toEqual(["多い", "中", "少し"])
+    expect(data.titlesByDayOfYear[60]).toEqual([])
+  })
+
+  it("行の断片は、字下げを外し、短すぎる行を除き、長い行は 36 文字で切って、書いた順に返す", () => {
+    const data = buildWrapped(
+      input([
+        page({
+          title: "断片",
+          lines: [
+            line("断片", "2026-05-01T09:00:00"),
+            line("長".repeat(50), "2026-05-02T10:00:00"),
+            line("  字下げした行です", "2026-05-01T10:00:00"),
+            line("短い", "2026-05-01T10:01:00"),
+          ],
+        }),
+      ]),
+    )
+    expect(data.lineSnippets).toEqual(["字下げした行です", `${"長".repeat(35)}…`])
+  })
 })
 
 describe("demoInput", () => {

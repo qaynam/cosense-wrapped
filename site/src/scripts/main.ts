@@ -2,6 +2,7 @@ import type { WrappedData } from "../../../src/model/wrapped"
 import { attachInputs, createDeck } from "./navigation/deck"
 import { fitSlides } from "./navigation/fit"
 import { buildIntro, buildTimeline } from "./navigation/motion"
+import { setupLive } from "./live"
 import { setupShare } from "./share/share"
 import { esc } from "./slides/format"
 import { buildSlides, emptySlides, type Slide } from "./slides/slides"
@@ -95,12 +96,20 @@ const main = async (): Promise<void> => {
   fitSlides(sections)
   window.addEventListener("resize", () => fitSlides(sections))
 
-  const builds = sections.map((section) => (section.id === "intro" ? buildIntro(section) : buildTimeline(section)))
   const start = Math.max(0, sections.findIndex((section) => `#${section.id}` === location.hash))
   const showChrome = setupChrome(sections)
-  const deck = createDeck({ sections, builds, start, onChange: showChrome })
+  const live = setupLive(sections, data)
+  const deck = createDeck({
+    sections,
+    build: (section, handed) => (section.id === "intro" ? buildIntro(section) : buildTimeline(section, handed)),
+    start,
+    onChange: (index) => {
+      live.reset()
+      showChrome(index)
+    },
+  })
   showChrome(start)
-  attachInputs(deck, root)
+  attachInputs(deck, root, live.holding)
 
   document.querySelector("[data-prev]")?.addEventListener("click", () => deck.step(-1))
   document.querySelector("[data-next]")?.addEventListener("click", () => deck.step(1))

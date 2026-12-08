@@ -231,6 +231,33 @@ const writtenLine = (origin: string, entry: MyLine | null): WrittenLine | null =
         page: pageRef(origin, entry.page),
       }
 
+// 選ぶ数は、背景に流したときに同じ行が何度も回ってこない程度。均等に選ぶのは、たくさん書いた月の行ばかりにならないようにするため。
+const SNIPPETS = 40
+const SNIPPET_CHARS = 36
+const SNIPPET_MIN_CHARS = 6
+
+const snippetsOf = (lines: readonly MyLine[]): string[] => {
+  const texts = lines
+    .toSorted((a, b) => a.line.updated - b.line.updated)
+    .map((entry) => [...entry.line.text.trim()])
+    .filter((chars) => chars.length >= SNIPPET_MIN_CHARS)
+  const step = Math.max(1, texts.length / SNIPPETS)
+  return Array.from({ length: Math.min(SNIPPETS, texts.length) }, (_, index) => texts[Math.floor(index * step)]!).map(
+    (chars) => (chars.length > SNIPPET_CHARS ? `${chars.slice(0, SNIPPET_CHARS - 1).join("")}…` : chars.join("")),
+  )
+}
+
+const TITLES_PER_DAY = 3
+
+const titlesByDay = (lines: readonly MyLine[], days: number): string[][] => {
+  const byDay = Array.from({ length: days }, () => new Map<SourcePage, number>())
+  for (const entry of lines) {
+    const pages = byDay[entry.at.dayOfYear0]
+    pages?.set(entry.page, (pages.get(entry.page) ?? 0) + entry.chars)
+  }
+  return byDay.map((pages) => topEntries(pages, TITLES_PER_DAY).map(([page]) => page.title))
+}
+
 export interface BuildOptions {
   readonly demo?: boolean
   readonly now?: Date
@@ -336,6 +363,8 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
     charsByWeekday: histogram(myLines, 7, (line) => line.at.weekdaySunday0, (line) => line.chars),
     charsByHour: histogram(myLines, 24, (line) => line.at.hour0to23, (line) => line.chars),
     charsByDayOfYear,
+    titlesByDayOfYear: titlesByDay(myLines, daysInYear(year)),
+    lineSnippets: snippetsOf(quotable),
     topDay:
       topDayIndex < 0 ? null : { date: isoDateOfDayIndex(year, topDayIndex), chars: charsByDayOfYear[topDayIndex]! },
     longestStreak:

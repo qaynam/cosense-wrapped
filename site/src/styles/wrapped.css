@@ -17,9 +17,11 @@ body {
   touch-action: pinch-zoom;
 }
 
+/* isolation で画面ごとに重なりを閉じる。背景に流す行 (.flow) を z-index: -1 で、画面の地の色と中身のあいだに置くため。 */
 .slide {
   position: absolute;
   inset: 0;
+  isolation: isolate;
   display: grid;
   place-items: center;
   padding: clamp(52px, 8.5vh, 96px) clamp(18px, 5vw, 72px) clamp(56px, 9vh, 104px);
@@ -245,6 +247,7 @@ body {
   position: absolute;
   left: var(--x);
   top: var(--y);
+  animation: float calc(5.5s + var(--i, 0) * 0.37s) ease-in-out calc(var(--i, 0) * -0.9s) infinite alternate;
   width: clamp(104px, 15vw, 176px);
   aspect-ratio: 1;
   padding: 10px 12px;
@@ -254,6 +257,18 @@ body {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   rotate: var(--r);
+}
+
+/* タイルを止めたままにしないのは、最初の画面が操作を待つあいだも、ページ一覧が動いている感じを残すため。 */
+@keyframes float {
+  from {
+    translate: 0 -6px;
+    rotate: calc(var(--r) - 1deg);
+  }
+  to {
+    translate: 0 9px;
+    rotate: calc(var(--r) + 1deg);
+  }
 }
 
 .float-tile b {
@@ -331,6 +346,57 @@ body {
 @keyframes nudge {
   50% {
     translate: 0 4px;
+  }
+}
+
+/* ---------- 書いた文字の画面の背景に流れる行 ---------- */
+
+.slide:has(.flow) .slide-inner {
+  position: static;
+}
+
+/* 数字を読む邪魔にならないよう、薄く、ゆっくり流す。両端を消すのは、行が画面の端で切れて見えないようにするため。
+   真ん中をさらに薄くするのは、見出しの数字と小さな数字の後ろを行が横切るため。 */
+.flow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  align-content: space-evenly;
+  overflow: hidden;
+  font-size: clamp(0.95rem, 1.6vw, 1.2rem);
+  text-align: left;
+  pointer-events: none;
+  opacity: 0.14;
+  mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    radial-gradient(ellipse 44% 34% at 50% 52%, rgb(0 0 0 / 30%) 45%, #000 100%);
+  mask-composite: intersect;
+}
+
+.flow-row {
+  display: flex;
+  width: max-content;
+  margin: 0;
+  white-space: nowrap;
+  animation: flow calc(90s + var(--row, 0) * 11s) linear infinite;
+}
+
+.flow-row:nth-child(even) {
+  animation-direction: reverse;
+}
+
+.flow-row > span {
+  display: flex;
+}
+
+.flow-row span span {
+  padding-right: 3em;
+}
+
+@keyframes flow {
+  to {
+    translate: -50% 0;
   }
 }
 
@@ -474,6 +540,75 @@ body {
   box-shadow: 0 0 0 2px var(--lemon);
 }
 
+.cell.is-peeked {
+  outline: 2px solid var(--paper);
+  outline-offset: 1px;
+}
+
+.cal-hint {
+  margin-top: 0.4em;
+  font-size: 0.82rem;
+}
+
+.say-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .say-hover {
+    display: none;
+  }
+
+  .say-touch {
+    display: inline;
+  }
+}
+
+/* マスに指やマウスを置いたときに浮かぶ、その日のページの名前 */
+.peek {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink);
+  pointer-events: none;
+  background: var(--paper);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity 0.2s,
+    translate 0.2s;
+}
+
+.peek.is-shown {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.peek p {
+  margin: 0;
+}
+
+.peek ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peek li {
+  overflow: hidden;
+  font-weight: 700;
+  color: var(--link);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- 月・曜日 ---------- */
 
 .charts {
@@ -584,6 +719,7 @@ body {
   margin-top: 1.2em;
 }
 
+/* 札は少しずつ揺らし、寄せる (live.ts) ときは translate を少し遅れて追わせる。揺れに translate を使わないのは、寄せた位置を上書きしてしまうため。 */
 .chip {
   max-width: 100%;
   font-size: calc(var(--s) * 1rem);
@@ -591,6 +727,17 @@ body {
   color: var(--link);
   white-space: nowrap;
   overflow-wrap: anywhere;
+  transition: translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: sway calc(3.4s + var(--i, 0) * 0.23s) ease-in-out calc(var(--i, 0) * -0.61s) infinite alternate;
+}
+
+@keyframes sway {
+  from {
+    rotate: -1.4deg;
+  }
+  to {
+    rotate: 1.4deg;
+  }
 }
 
 @media (width < 720px) {
@@ -1126,6 +1273,16 @@ body {
   display: grid;
   justify-items: center;
   gap: 6px;
+  animation: drift calc(5s + var(--i, 0) * 0.8s) ease-in-out calc(var(--i, 0) * -1.3s) infinite alternate;
+}
+
+@keyframes drift {
+  from {
+    translate: -5px -7px;
+  }
+  to {
+    translate: 5px 7px;
+  }
 }
 
 .people .icon-l {
@@ -1349,7 +1506,7 @@ body {
   background: #fff;
   transform: scaleX(0);
   transform-origin: 0 50%;
-  transition: transform 0.6s cubic-bezier(0.7, 0, 0.2, 1);
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .progress i.is-done::after,
@@ -1445,6 +1602,43 @@ body {
   font-family: var(--font-mono);
 }
 
+/* ---------- 切り替えで運ぶ影 (handoff.ts) ---------- */
+
+.handoff {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 親の class (.list など) を付けた影も、置いた位置からずれないように、余白と幅の上限を外す。 */
+.handoff > .ghost {
+  position: fixed;
+  max-width: none;
+  margin: 0;
+}
+
+.handoff > .ghost-copy {
+  background: transparent;
+}
+
+.ghost-glyph {
+  line-height: 1;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+
+.ghost-fill {
+  position: absolute;
+  inset: 0;
+}
+
+/* 見えていない画面の中では動かさない。 */
+.slide:not(.is-active) :is(.flow-row, .chip, .people li, .float-tile) {
+  animation-play-state: paused;
+}
+
 /* ---------- 狭い画面 ---------- */
 
 @media (width < 720px) {
@@ -1514,15 +1708,26 @@ body {
   .cal-cells {
     gap: 2px;
   }
+
+  /* 狭い画面では流す行を減らす。多いと、数字のまわりが文字で埋まって読みにくい。 */
+  .flow-row:nth-child(n + 6) {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .br::after,
-  .scroll-hint span {
+  .scroll-hint span,
+  .float-tile,
+  .flow-row,
+  .chip,
+  .people li {
     animation: none;
   }
 
-  .tile-link {
+  .tile-link,
+  .chip,
+  .peek {
     transition: none;
   }
 }

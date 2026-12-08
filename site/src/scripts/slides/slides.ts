@@ -43,10 +43,10 @@ const userIcon = (d: WrappedData, size: "s" | "m" | "l"): string => {
 // 名前は 1 行に収める。2 行に折り返すと、大きさで多さを見せている話題の並びが崩れるため。
 const TOPIC_CHARS = 22
 
-const topicChip = (topic: Topic, scale: number, extra: boolean): string => {
+const topicChip = (topic: Topic, scale: number, extra: boolean, index: number): string => {
   const chars = [...topic.name]
   const name = esc(chars.length > TOPIC_CHARS ? `${chars.slice(0, TOPIC_CHARS - 1).join("")}…` : topic.name)
-  return `<span class="chip chip-${topic.kind}${extra ? " extra" : ""}" data-a="pop" style="--s:${scale.toFixed(2)}" title="${esc(topic.name)}">${
+  return `<span class="chip chip-${topic.kind}${extra ? " extra" : ""}" data-a="pop" style="--s:${scale.toFixed(2)};--i:${index}" title="${esc(topic.name)}">${
     topic.kind === "hashtag" ? `#${name}` : `<span class="chip-br">[</span>${name}<span class="chip-br">]</span>`
   }<small>${num(topic.count)}</small></span>`
 }
@@ -55,7 +55,7 @@ const topicChip = (topic: Topic, scale: number, extra: boolean): string => {
 const chips = (topics: readonly Topic[], limit: number, shownOnPhone: number): string => {
   const shown = topics.slice(0, limit)
   const most = shown[0]?.count ?? 1
-  return shown.map((topic, index) => topicChip(topic, 0.85 + (topic.count / most) * 1.15, index >= shownOnPhone)).join("")
+  return shown.map((topic, index) => topicChip(topic, 0.85 + (topic.count / most) * 1.15, index >= shownOnPhone, index)).join("")
 }
 
 const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
@@ -96,7 +96,7 @@ const intro = (d: WrappedData): Slide => {
     .slice(0, TILE_SPOTS.length)
     .map((title, index) => {
       const [x, y, r] = TILE_SPOTS[index]!
-      return `<span class="float-tile" style="--x:${x}%;--y:${y}%;--r:${r}deg"><b>${esc(title)}</b><i></i><i></i></span>`
+      return `<span class="float-tile" style="--x:${x}%;--y:${y}%;--r:${r}deg;--i:${index}"><b>${esc(title)}</b><i></i><i></i></span>`
     })
     .join("")
   return {
@@ -113,10 +113,26 @@ const intro = (d: WrappedData): Slide => {
   }
 }
 
+// 1 列に並べる行の数。列ごとに選ぶ行をずらすのは、上下の列に同じ行が並ばないようにするため。
+const FLOW_ROWS = 8
+const FLOW_PER_ROW = 6
+
+// 背景に、今年書いた行の断片を流す。同じ並びを 2 回続けて置くのは、半分の長さだけ動かして始めに戻すと、継ぎ目が見えないため。
+const flow = (snippets: readonly string[]): string => {
+  if (snippets.length === 0) return ""
+  const rowsHtml = Array.from({ length: FLOW_ROWS }, (_, row) => {
+    const picked = Array.from({ length: FLOW_PER_ROW }, (_, k) => snippets[(row * 5 + k * 7) % snippets.length]!)
+    const run = `<span>${picked.map((text) => `<span>${esc(text)}</span>`).join("")}</span>`
+    return `<p class="flow-row" style="--row:${row}">${run}${run}</p>`
+  }).join("")
+  return `<div class="flow" aria-hidden="true">${rowsHtml}</div>`
+}
+
 const characters = (d: WrappedData): Slide => ({
   id: "chars",
   theme: "blue",
   html: `
+    ${flow(d.lineSnippets)}
     <p class="eyebrow" data-a="rise">${d.year}年にあなたが書いた文字数</p>
     <p class="mega">${bracket(counter(d.totals.chars))}</p>
     <p class="lede" data-a="rise">${esc(charsLikened(d.totals.chars))}</p>
@@ -152,6 +168,10 @@ const pages = (d: WrappedData): Slide => ({
       .join("")}</ol>`,
 })
 
+// マウスで見る人と指で見る人とで、操作の言い方を分ける。隠した方は読み上げられないので、二重には読まれない。
+const byPointer = (hover: string, touch: string): string =>
+  `<span class="say-hover">${hover}</span><span class="say-touch">${touch}</span>`
+
 const calendar = (d: WrappedData): Slide => {
   const level = levels(d.charsByDayOfYear)
   const topIndex = argmax(d.charsByDayOfYear)
@@ -160,7 +180,8 @@ const calendar = (d: WrappedData): Slide => {
       const index = dayIndex(d.year, month, day + 1)
       const chars = d.charsByDayOfYear[index] ?? 0
       const top = index === topIndex ? " cell-top" : ""
-      return `<i class="cell l${level(chars)}${top}" title="${month + 1}/${day + 1} ${num(chars)}文字"></i>`
+      const weekday = new Date(Date.UTC(d.year, month, day + 1)).getUTCDay()
+      return `<i class="cell l${level(chars)}${top}" data-day="${index}" data-month="${month}" data-weekday="${weekday}"></i>`
     }).join("")
     return `<div class="cal-row"><span class="cal-month">${month + 1}</span><div class="cal-cells" data-a="cells">${cells}</div></div>`
   }).join("")
@@ -170,6 +191,7 @@ const calendar = (d: WrappedData): Slide => {
     html: `
       <h2 class="headline" data-a="rise">書いた日は ${bracket(`${counter(d.totals.activeDays)}日`)}</h2>
       <div class="calendar" role="img" aria-label="日ごとに書いた文字の量">${rows}</div>
+      <p class="note cal-hint" data-a="rise">${byPointer("マスにマウスを置くと", "マスを長く押すと")}、その日に書いたページが出ます。</p>
       <ul class="stat-row">
         ${d.topDay ? `<li data-a="rise"><small>いちばん書いた日</small><b>${esc(dayLabel(d.topDay.date))}</b> ${num(d.topDay.chars)}文字</li>` : ""}
         ${
@@ -491,7 +513,10 @@ const people = (d: WrappedData): Slide | null => {
     html: `
       <h2 class="headline headline-center" data-a="rise">${bracket(`${counter(d.totals.coauthors)}人`)}と同じページに書いた</h2>
       <ol class="people">${d.coauthors
-        .map((entry) => `<li data-a="pop">${icon(entry.item, "l")}<b>${esc(entry.item)}</b><small>${num(entry.count)}ページ</small></li>`)
+        .map(
+          (entry, index) =>
+            `<li data-a="pop" style="--i:${index}">${icon(entry.item, "l")}<b>${esc(entry.item)}</b><small>${num(entry.count)}ページ</small></li>`,
+        )
         .join("")}</ol>`,
   }
 }

@@ -82,7 +82,11 @@ export interface WrappedData {
   readonly charsByWeekday: readonly number[]
   readonly charsByHour: readonly number[]
   readonly charsByDayOfYear: readonly number[]
-  readonly topDay: { readonly date: IsoDate; readonly chars: number } | null
+  // 暦のマスに指を置いたときに出す。その日にたくさん書いたページから 3 つまで。
+  readonly titlesByDayOfYear: readonly (readonly string[])[]
+  // 書いた文字の画面の背景に流す。字下げを外した行の書き出しを、1年の中から均等に選んでいる。
+  readonly lineSnippets: readonly string[]
+  readonly topDay:{ readonly date: IsoDate; readonly chars: number } | null
   readonly longestStreak: Streak | null
   readonly topPages: readonly Ranked<PageRef>[]
   readonly newPages: readonly PageRef[]
