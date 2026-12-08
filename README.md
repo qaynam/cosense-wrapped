@@ -5,48 +5,59 @@
 ページは手元 (127.0.0.1) のサーバーで表示し、ブラウザで開く。
 
 ```sh
-npx github:qaynam/cosense-wrapped 2026 <pat>
+npx github:qaynam/cosense-wrapped#dist 2026
 ```
+
+トークンは、動かしたあと端末で入力する。
 
 ## 使い方
 
 ```sh
-# GitHub から (npm にはまだ出していない)
-npx github:qaynam/cosense-wrapped <year> <pat>
+# GitHub の dist ブランチから (npm には出していない)
+npx github:qaynam/cosense-wrapped#dist <year>
 
 # 手元の作業コピーから
 pnpm install          # CLI とページのビルドまで走る
-npx . <year> <pat>
-bun run start <year> <pat>
-node dist/cli.mjs <year> <pat>
+npx . <year>
+bun run start <year>
+node dist/cli.mjs <year>
 
 # 作り物のデータで画面だけ見る (トークン不要、通信しない)
-npx github:qaynam/cosense-wrapped --demo
+npx github:qaynam/cosense-wrapped#dist --demo
 ```
 
 `<year>` を省くと今年。
-読み終わると `http://127.0.0.1:4519/` を開く。
+読み終わると、`http://127.0.0.1:<空いている番号>/<起動のたびに変わる文字列>/` をブラウザで開く。
+この URL は端末にだけ出す。
 止めるには Ctrl+C。
+30 分のあいだページが読まれなければ、サーバーは止まる。
 
 Node.js 22.12 以上が要る。
 
-### トークン (`<pat>`)
+`#dist` は、ビルドしたものを置いたブランチ (下の「配布」を参照)。
+実行に要る依存だけを、版を固めて入れる。
+`#dist` を付けずに `npx github:qaynam/cosense-wrapped` としても動くが、開発用の依存を 400 余り入れて、その場でビルドするので時間がかかる。
 
-`<pat>` は Cosense の **Personal Access Token**。
+### トークン
+
+Cosense の **Personal Access Token** を使う。
 <https://scrapbox.io/settings/personal-access-tokens> で発行する。
 ログインしている本人として、入っているすべてのプロジェクトを読める。
 
-渡し方は 3 つ。上から順に使う。
-
-1. 2 つめの引数
-2. 環境変数 `COSENSE_PAT`
-3. どちらも無ければ、端末で入力する (入力は表示しない)
-
-引数で渡すとシェルの履歴に残るので、気になるなら 2 か 3 にする。
+ふつうは何も付けずに動かし、求められたら端末で入力する (入力は表示しない)。
+環境変数 `COSENSE_PAT` があれば、それを使う。
 
 ```sh
-COSENSE_PAT=... npx github:qaynam/cosense-wrapped 2026
+COSENSE_PAT=... npx github:qaynam/cosense-wrapped#dist 2026
 ```
+
+2 つめの引数でも渡せるが、シェルの履歴に残るので勧めない。
+引数で渡したときは、端末にそのことを一言出す。
+引数と環境変数の両方があれば、引数を使う。
+
+**使い終わったら、トークンを消す。**
+発行したのと同じ <https://scrapbox.io/settings/personal-access-tokens> で削除できる。
+残しておくと、漏れたときに、入っているすべてのプロジェクトを読まれる。
 
 Service Account のキー (`cs_…`) はプロジェクトごとで、Business プランにしか無いので使わない。
 ログインの cookie (`connect.sid`) も使わない。
@@ -65,8 +76,8 @@ Service Account のキー (`cs_…`) はプロジェクトごとで、Business �
 | `--tz <zone>` | 月・曜日・時刻を数えるタイムゾーン。既定はこの端末のもの |
 | `--refresh` | ページ一覧のキャッシュを使わずに読み直す |
 | `--cache-dir <dir>` | キャッシュの置き場所 |
-| `--out <dir>` | ページを書き出す場所。既定はキャッシュの中 |
-| `--port <n>` | ページを表示するサーバーのポート。既定 4519。使われていたら空いている番号 |
+| `--out <dir>` | ページを書き出す場所。既定はキャッシュの中。まだ無いフォルダか空のフォルダか、前に書き出したフォルダを渡す。ほかのフォルダは消さずに止める |
+| `--port <n>` | ページを表示するサーバーのポート。既定は空いている番号 |
 | `--no-open` | ブラウザを開かない |
 | `--no-serve` | 出力するだけで、サーバーを起動しない |
 
@@ -81,7 +92,7 @@ Service Account のキー (`cs_…`) はプロジェクトごとで、Business �
 60 桁より狭い端末では、プロジェクトごとの行を出さず、1 行にまとめる。
 
 ```text
-$ NO_COLOR=1 npx github:qaynam/cosense-wrapped --demo --no-serve | cat
+$ NO_COLOR=1 npx github:qaynam/cosense-wrapped#dist --demo --no-serve | cat
 cosense-wrapped: 2026年（作り物のデータ）
 プロジェクト 5個を読みます
 [1/5] 52ページ
@@ -239,8 +250,29 @@ Cosense は行ごとに、最後に書き換えた人 (`userId`) と日時 (`upd
 ファイルは本人だけが読める権限 (0600、フォルダは 0700) で書く。
 ページは 127.0.0.1 のサーバーだけで表示し、集めたものをほかへ送ることはない。
 
-書き出したページは `data.js` を読み込むので、`file://` では開けない。
+書き出したページは、集めたもの (`data.json`) を同じ URL の下から読むので、`file://` では開けない。
 CLI が表示する URL で開く。
+
+サーバーは、ほかのサイトのページから集めたものを読まれないように、次を守る。
+
+- 端末に出した URL の、起動のたびに変わる文字列の下でだけ配る
+- `Host` が `127.0.0.1:<番号>` か `localhost:<番号>` でない要求は断る (DNS rebinding)
+- `Sec-Fetch-Site` が `same-origin` か `none` でない要求と、`Origin` がほかのオリジンの要求は断る
+- どの応答にも Content-Security-Policy (`frame-ancestors 'none'` を含む) と `Cross-Origin-Resource-Policy: same-origin` を付ける
+
+プロフィール画像とアイコンは、https で、この端末や同じネットワークの中でないアドレスからだけ読む。
+リダイレクトの行き先も同じように確かめる。
+2 MB を越えたら、読むのをやめる。
+
+### キャッシュを消す
+
+集めたものと書き出したページは、キャッシュのフォルダを消せば消える。
+
+```sh
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/cosense-wrapped"
+```
+
+`--cache-dir` や `--out` を渡したときは、そのフォルダを消す。
 
 ## 曲
 
@@ -268,7 +300,8 @@ pnpm build        # dist/cli.mjs と dist/site/
 pnpm demo         # ビルドしたものを --demo で動かす
 ```
 
-ページは Astro で前もって静的にビルドしておき、CLI は集計した `data.js` をその横に書き出し、127.0.0.1 のサーバーで表示する。
+ページは Astro で前もって静的にビルドしておき、CLI は集計した `data.json` をその横に書き出し、127.0.0.1 のサーバーで表示する。
+ページの中のパスは、ビルドしたあとに相対パスへ書き換える (`scripts/relative-assets.mjs`)。サーバーが起動のたびに変わる文字列の下で配るため。
 
 ### コードの置き場所
 
@@ -306,5 +339,30 @@ CLI の側は [Effect](https://effect.website/) で書いている。
 - 環境変数 `COSENSE_WRAPPED_FORBIDDEN`
 - 環境変数 `COSENSE_WRAPPED_FORBIDDEN_FILE` が指すファイル。無ければ `~/.config/cosense-wrapped/forbidden.txt`
 
+3 文字に満たない語は、ふつうの語と見分けられないので当てない。
+リポジトリの持ち主の名前は、GitHub の場所 (`github.com/<持ち主>/` と `github:<持ち主>/`) の中と、GitHub の noreply のメールで名乗ったコミットの作者・committer には当てない。
+ほかの所 (本文やテストのデータなど) に出たら当てる。
+
 `pnpm install` で `.githooks/` が git のフックになり、commit のたびにこの確認と [gitleaks](https://github.com/gitleaks/gitleaks) (入っていれば) が走る。
 CI では、リポジトリの secret `COSENSE_WRAPPED_FORBIDDEN` を禁止語の一覧として使い、gitleaks も走らせる。
+
+## 配布
+
+npm には出さず、ビルドしたものを置いた `dist` ブランチから `npx github:qaynam/cosense-wrapped#dist` で入れる。
+`dist` ブランチには、`dist/`・README・LICENSE と、script と開発用の依存を落とした package.json、依存の版を固めた `npm-shrinkwrap.json` だけを置く。
+
+main を進めたら、次で `dist` ブランチを作り直して送る。
+
+```sh
+pnpm release:dist --push
+```
+
+commit していない変更があると止める。
+`--push` を付けなければ、手元の `dist` ブランチを進めるだけにする。
+
+## ライセンス
+
+MIT ([LICENSE](LICENSE))。
+
+書き出したページに同梱するフォント [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) は、SIL Open Font License 1.1 で配られている。
+著作権の表示と許諾の文は `site/public/licenses/bricolage-grotesque.txt` に置き、書き出したページの `licenses/bricolage-grotesque.txt` にも入れる。
