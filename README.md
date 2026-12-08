@@ -39,6 +39,7 @@ Node.js 22.12 以上が要る。
 実行に要る依存だけを、版を固めて入れる。
 `#dist` を付けない `npx github:qaynam/cosense-wrapped` では動かない。
 npm は git から入れるとき `prepare` しか走らせず、ビルドは `prepack` でするため。
+この形で入れると、開発用の依存を入れたあとで、`#dist` を使うよう出して止まる。
 
 ### トークン
 
