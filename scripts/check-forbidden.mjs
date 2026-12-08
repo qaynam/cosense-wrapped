@@ -8,6 +8,11 @@
 //     無ければ ~/.config/cosense-wrapped/forbidden.txt
 // 見つけても、禁止語そのものは表示しない (CI のログに残さないため)。何番目の語かだけを出す。
 //
+// 次の 2 つだけは当てない。リポジトリが持ち主の GitHub のアカウントの下にあるので、持ち主の名前が出るのは避けられないため。
+//   - リポジトリの持ち主の GitHub の場所 (`github.com/<持ち主>/` と `github:<持ち主>/`) の、持ち主の部分
+//   - コミットの作者と committer が GitHub の noreply のメールで、名前がそのアカウント名と同じとき
+// 持ち主は、環境変数 COSENSE_WRAPPED_REPO_OWNER、GITHUB_REPOSITORY_OWNER (CI)、origin の URL の順に読む。
+//
 // 使い方:
 //   node scripts/check-forbidden.mjs              追跡しているファイルすべて
 //   node scripts/check-forbidden.mjs --staged     commit しようとしている内容 (pre-commit)
@@ -50,6 +55,28 @@ const matcherFor = (word) => {
 
 const git = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
 
+const repoOwner = () => {
+  const fromEnv = process.env.COSENSE_WRAPPED_REPO_OWNER || process.env.GITHUB_REPOSITORY_OWNER
+  if (fromEnv) return fromEnv
+  try {
+    return /github\.com[:/]([A-Za-z0-9-]+)\//.exec(git(["remote", "get-url", "origin"]))?.[1] ?? null
+  } catch {
+    return null
+  }
+}
+
+// 当てない場所を空白に置き換える。置き換えた後も、その行のほかの所に禁止語があれば当たる。
+const maskOwnerLocations = (line, owner) =>
+  owner === null
+    ? line
+    : line.replace(new RegExp(`(github\\.com/|github:)${escapeRegExp(owner)}(?=/)`, "gi"), (_, place) => `${place}${" ".repeat(owner.length)}`)
+
+// GitHub がコミットに付ける名乗り (`name <id+name@users.noreply.github.com>`) で、名前がアカウント名と同じもの。
+const isGitHubIdentity = (identity) => {
+  const match = /^(.+) <(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com>$/.exec(identity.trim())
+  return match !== null && match[1].toLowerCase() === match[2].toLowerCase()
+}
+
 const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0)
 
 const collectTargets = (argv) => {
@@ -63,7 +90,8 @@ const collectTargets = (argv) => {
       .filter(Boolean)
       .map((entry) => {
         const [hash, author, committer, body] = entry.split("\x00")
-        return { label: `commit ${hash.slice(0, 7)}`, text: `${author}\n${committer}\n${body}` }
+        const identities = [author, committer].filter((identity) => !isGitHubIdentity(identity))
+        return { label: `commit ${hash.slice(0, 7)}`, text: [...identities, body].join("\n") }
       })
   }
   const staged = mode === "--staged"
@@ -92,12 +120,15 @@ const matchers = [
   ...TOKEN_PATTERNS,
 ]
 
+const owner = repoOwner()
+
 let hits = 0
 for (const { label, text } of collectTargets(process.argv.slice(2))) {
   const lines = text.split("\n")
   for (const [index, line] of lines.entries()) {
+    const masked = maskOwnerLocations(line, owner)
     for (const { name, pattern } of matchers) {
-      if (!pattern.test(line)) continue
+      if (!pattern.test(masked)) continue
       hits += 1
       process.stderr.write(`${label}:${index + 1}: ${name}に当たった\n`)
     }

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -7,18 +7,26 @@ import { describe, expect, it } from "vitest"
 
 const dir = mkdtempSync(join(tmpdir(), "check-forbidden-"))
 
-const check = (text: string, forbidden: string) => {
-  const file = join(dir, "target.txt")
-  writeFileSync(file, text)
-  return spawnSync(process.execPath, ["scripts/check-forbidden.mjs", "--text", file], {
+const script = join(process.cwd(), "scripts/check-forbidden.mjs")
+
+const run = (args: string[], forbidden: string, options: { cwd?: string; owner?: string } = {}) =>
+  spawnSync(process.execPath, [script, ...args], {
     encoding: "utf8",
+    cwd: options.cwd,
     env: {
       ...process.env,
       COSENSE_WRAPPED_FORBIDDEN: forbidden,
       COSENSE_WRAPPED_FORBIDDEN_FILE: join(dir, "none.txt"),
+      COSENSE_WRAPPED_REPO_OWNER: options.owner ?? "",
+      GITHUB_REPOSITORY_OWNER: "",
       GITHUB_ACTIONS: "",
     },
   })
+
+const check = (text: string, forbidden: string, owner?: string) => {
+  const file = join(dir, "target.txt")
+  writeFileSync(file, text)
+  return run(["--text", file], forbidden, { owner })
 }
 
 describe("check-forbidden", () => {
@@ -37,5 +45,29 @@ describe("check-forbidden", () => {
   it("禁止語が無くても、トークンの形は見つける", () => {
     const token = `pat_${"0f".repeat(32)}`
     expect(check(`COSENSE_PAT=${token}`, "").status).toBe(1)
+  })
+
+  it("リポジトリの持ち主の名前は、GitHub の場所の中だけ当てない", () => {
+    const owner = "moonlit"
+    expect(check("npx github:moonlit/wrapped と https://github.com/moonlit/toolbox", owner, owner).status).toBe(0)
+    expect(check("[moonlit.icon]", owner, owner).status).toBe(1)
+    expect(check("https://github.com/moonlit", owner, owner).status).toBe(1)
+    expect(check("https://github.com/moonlit/toolbox を moonlit が書いた", owner, owner).status).toBe(1)
+    expect(check("https://github.com/someone/moonlit", owner, owner).status).toBe(1)
+    expect(check("https://github.com/moonlit/toolbox", owner).status).toBe(1)
+  })
+
+  it("コミットの名乗りは、GitHub の noreply のメールでアカウント名と同じ名前のときだけ当てない", () => {
+    const repo = mkdtempSync(join(tmpdir(), "check-forbidden-repo-"))
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" })
+    git("init", "-q")
+    const commitAs = (name: string, email: string) =>
+      git("-c", `user.name=${name}`, "-c", `user.email=${email}`, "commit", "-q", "--allow-empty", "-m", "Add a page")
+    commitAs("moonlit", "123+moonlit@users.noreply.github.com")
+    expect(run(["--commits", "HEAD"], "moonlit", { cwd: repo }).status).toBe(0)
+    commitAs("moonlit", "moonlit@mail.example")
+    expect(run(["--commits", "HEAD~1..HEAD"], "moonlit", { cwd: repo }).status).toBe(1)
+    commitAs("Someone Else", "123+moonlit@users.noreply.github.com")
+    expect(run(["--commits", "HEAD~1..HEAD"], "moonlit", { cwd: repo }).status).toBe(1)
   })
 })
