@@ -49,9 +49,11 @@ Cosense の **Personal Access Token** を使う。
 
 ふつうは何も付けずに動かし、求められたら端末で入力する (入力は表示しない)。
 環境変数 `COSENSE_PAT` があれば、それを使う。
+トークンをコマンドの行に書くとシェルの履歴に残るので、環境変数にも入力を表示しない形で入れる。
 
 ```sh
-COSENSE_PAT=... npx github:qaynam/cosense-wrapped#dist 2026
+read -rs COSENSE_PAT && export COSENSE_PAT
+npx github:qaynam/cosense-wrapped#dist 2026
 ```
 
 2 つめの引数でも渡せるが、シェルの履歴に残るので勧めない。
