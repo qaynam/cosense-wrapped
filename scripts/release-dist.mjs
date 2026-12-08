@@ -2,15 +2,21 @@
 // `npx github:qaynam/cosense-wrapped#dist` で入れる人のマシンでは、開発用の依存 (Astro など 400 余り) を入れて
 // ビルドせずに済み、実行に要る依存だけを npm-shrinkwrap.json で固めた版で入れる。
 //
-// 使い方: node scripts/release-dist.mjs [--push]
+// 使い方: node scripts/release-dist.mjs [--push] [--replace]
 //   作業コピーに commit していない変更があれば止める。dist の中身が、どのコミットから作ったものか分からなくなるため。
 //   --push を付けると、origin の dist へ送る。付けなければ、手元の dist ブランチを進めるだけ。
+//   --replace を付けると、前の dist を親にせず、このコミットだけの dist に置き換える (送るときは force push)。
+//   前の dist に、出してはいけないものが入っていたときに使う。
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
 
 const BRANCH = "dist"
+// 依存を引く先。作る人の npm の設定 (社内の proxy など) が npm-shrinkwrap.json の resolved に残らないように、
+// 公開の registry に決めておく。
+const REGISTRY = "https://registry.npmjs.org/"
+const replace = process.argv.includes("--replace")
 // dist のブランチに写すもの。package.json は下で作り直す。
 const COPIED = ["dist", "README.md", "LICENSE"]
 
@@ -56,8 +62,32 @@ const released = {
 writeFileSync(join(stage, "package.json"), `${JSON.stringify(released, null, 2)}\n`)
 
 // npm-shrinkwrap.json は、入れる側の npm も読む (package-lock.json は読まない)。依存の依存まで版を固めるために置く。
-run("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: stage, stdio: "inherit" })
+// 空の userconfig を渡すのは、~/.npmrc のスコープごとの registry や token を使わないため。
+const emptyConfig = join(tmpdir(), `${basename(stage)}.npmrc`)
+writeFileSync(emptyConfig, "")
+run(
+  "npm",
+  [
+    "install",
+    "--package-lock-only",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    `--registry=${REGISTRY}`,
+    `--userconfig=${emptyConfig}`,
+  ],
+  { cwd: stage, stdio: "inherit" },
+)
+rmSync(emptyConfig, { force: true })
 renameSync(join(stage, "package-lock.json"), join(stage, "npm-shrinkwrap.json"))
+const shrinkwrap = JSON.parse(readFileSync(join(stage, "npm-shrinkwrap.json"), "utf8"))
+const elsewhere = Object.entries(shrinkwrap.packages ?? {}).filter(
+  ([, entry]) => entry.resolved !== undefined && !entry.resolved.startsWith(REGISTRY),
+)
+if (elsewhere.length > 0) {
+  console.error(`npm-shrinkwrap.json に ${REGISTRY} でない取得先が ${elsewhere.length} 個ある。npm の設定を見直してください。`)
+  process.exit(1)
+}
 
 // commit 前の確認 (.githooks) はこの commit では走らないので、ここで同じ確認をする。
 const textFiles = readdirSync(stage, { recursive: true, withFileTypes: true })
@@ -80,7 +110,8 @@ git(["--git-dir", gitDir, "--work-tree", stage, "add", "--all", "--force", "."],
 const tree = git(["--git-dir", gitDir, "write-tree"], { cwd: stage, env })
 rmSync(index, { force: true })
 
-const parent = [`refs/heads/${BRANCH}`, `refs/remotes/origin/${BRANCH}`].find(hasRef)
+const pushed = hasRef(`refs/remotes/origin/${BRANCH}`) ? git(["rev-parse", `refs/remotes/origin/${BRANCH}`]) : null
+const parent = replace ? undefined : [`refs/heads/${BRANCH}`, `refs/remotes/origin/${BRANCH}`].find(hasRef)
 if (parent !== undefined && git(["rev-parse", `${parent}^{tree}`]) === tree) {
   console.log(`${BRANCH} は ${source.slice(0, 7)} と同じ中身なので、コミットを作らなかった。`)
 } else {
@@ -92,7 +123,9 @@ if (parent !== undefined && git(["rev-parse", `${parent}^{tree}`]) === tree) {
 rmSync(stage, { recursive: true, force: true })
 
 if (process.argv.includes("--push")) {
-  git(["push", "origin", `refs/heads/${BRANCH}:refs/heads/${BRANCH}`], { stdio: "inherit" })
+  // 置き換えるときも、最後に見た origin の dist からほかの人が進めていたら、上書きせずに止める。
+  const force = replace && pushed !== null ? [`--force-with-lease=refs/heads/${BRANCH}:${pushed}`] : []
+  git(["push", ...force, "origin", `refs/heads/${BRANCH}:refs/heads/${BRANCH}`], { stdio: "inherit" })
 } else {
-  console.log(`送るには: git push origin ${BRANCH}`)
+  console.log(`送るには: git push ${replace ? "--force-with-lease " : ""}origin ${BRANCH}`)
 }

@@ -368,6 +368,8 @@ pnpm release:dist --push
 
 commit していない変更があると止める。
 `--push` を付けなければ、手元の `dist` ブランチを進めるだけにする。
+依存は公開の registry (`https://registry.npmjs.org/`) から引き、`npm-shrinkwrap.json` にほかの取得先が入ったら止める。
+前の `dist` に出してはいけないものが入っていたときは、`--replace` を付けて、前の履歴を含まない `dist` に置き換える (force push)。
 
 ## ライセンス
 
