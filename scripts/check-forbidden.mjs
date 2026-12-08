@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-/** 禁止語が無くても探す、トークンらしい形。 */
+// 禁止語の一覧が無い環境 (フォークした人の CI など) でも、トークンだけは見つけられるようにしておく。
 const TOKEN_PATTERNS = [
   { name: "Cosense の Personal Access Token", pattern: /pat_[0-9a-f]{64}/ },
   { name: "Cosense の Service Account のキー", pattern: /\bcs_[A-Za-z0-9]{32,}/ },
@@ -41,7 +41,7 @@ const readWords = () => {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-/** 英数字の語は前後が英数字でないときだけ当てる (`ink` が `pink` に当たらないように)。 */
+// 英数字の語を語の途中に当てないのは、短い名前が別の単語 (`ink` と `pink`) に当たって、誤って止めるため。
 const matcherFor = (word) => {
   const body = escapeRegExp(word)
   const wordLike = /^[a-z0-9]/.test(word) && /[a-z0-9]$/.test(word)
@@ -52,7 +52,6 @@ const git = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 2
 
 const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0)
 
-/** 調べるもの: { label, text } の並び。 */
 const collectTargets = (argv) => {
   const [mode, value] = argv
   if (mode === "--message" || mode === "--text") return [{ label: value, text: readFileSync(value, "utf8") }]

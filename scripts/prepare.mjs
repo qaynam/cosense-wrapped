@@ -9,7 +9,7 @@ if (existsSync(".git") && existsSync(".githooks/pre-commit") && process.env.CI =
   try {
     execFileSync("git", ["config", "core.hooksPath", ".githooks"], { stdio: "ignore" })
   } catch {
-    // git が無い環境では入れない
+    // git が無い環境で失敗にしないのは、commit 前の確認が無くてもビルドは済ませたいため。
   }
 }
 

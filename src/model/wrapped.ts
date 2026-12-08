@@ -1,0 +1,117 @@
+// ページ (site/) はこのファイルの型だけを読む。effect や parser を画面の束に入れないため、
+// ここには値を置かない。
+
+export type UnixSeconds = number
+export type IsoDate = `${number}-${number}-${number}`
+
+export interface PageRef {
+  readonly project: string
+  readonly title: string
+  readonly url: string
+}
+
+export interface Ranked<T> {
+  readonly item: T
+  readonly count: number
+}
+
+export interface Topic {
+  readonly name: string
+  readonly kind: "link" | "hashtag"
+  readonly count: number
+}
+
+export interface WrittenLine {
+  readonly html: string
+  readonly chars: number
+  readonly at: UnixSeconds
+  readonly page: PageRef
+}
+
+export interface ScriptRef extends PageRef {
+  readonly fileName: string
+  readonly kind: "script" | "css"
+  readonly linesWritten: number
+}
+
+export interface Streak {
+  readonly days: number
+  readonly start: IsoDate
+  readonly end: IsoDate
+}
+
+export interface NotationCounts {
+  readonly links: number
+  readonly hashtags: number
+  readonly projectLinks: number
+  readonly externalLinks: number
+  readonly icons: number
+  readonly images: number
+  readonly bold: number
+  readonly inlineCode: number
+  readonly formulas: number
+  readonly codeLines: number
+  readonly tableLines: number
+  readonly quotes: number
+  readonly linesByIndent: readonly number[]
+}
+
+export interface WrappedData {
+  readonly version: 1
+  readonly year: number
+  readonly timeZone: string
+  readonly generatedAt: string
+  readonly demo: boolean
+  readonly user: {
+    readonly name: string
+    readonly displayName: string
+    // URL ではなく data: にしている。別のオリジンの画像を canvas に描くと、カードを PNG に書き出せなくなる。
+    readonly photoDataUrl: string | null
+  }
+  readonly totals: {
+    readonly chars: number
+    readonly lines: number
+    readonly pages: number
+    readonly pagesCreated: number
+    readonly projects: number
+    readonly projectsJoined: number
+    readonly activeDays: number
+    readonly coauthors: number
+  }
+  readonly charsByMonth: readonly number[]
+  readonly charsByWeekday: readonly number[]
+  readonly charsByHour: readonly number[]
+  readonly charsByDayOfYear: readonly number[]
+  readonly topDay: { readonly date: IsoDate; readonly chars: number } | null
+  readonly longestStreak: Streak | null
+  readonly topPages: readonly Ranked<PageRef>[]
+  readonly newPages: readonly PageRef[]
+  readonly topics: readonly Topic[]
+  // 「その年にいちばんリンクされた」の代わり。リンクを張った日時は Cosense に残らないので、
+  // その年に書き換えられたページからのリンクを数えている。
+  readonly mostLinked: readonly (Ranked<PageRef> & { readonly linkedFromCount: number })[]
+  // 「自分がいちばん見た」の代わり。自分が見た回数は Cosense に残らないので、全員の閲覧数で並べている。
+  readonly mostViewed: readonly Ranked<PageRef>[]
+  readonly discussions: {
+    readonly count: number
+    readonly pages: readonly (Ranked<PageRef> & { readonly people: number })[]
+    readonly topics: readonly Topic[]
+  }
+  readonly userScripts: {
+    readonly made: readonly ScriptRef[]
+    // いま有効かは分からない。ユーザーページの script.js が読み込んでいるかを見ているだけ。
+    readonly used: readonly PageRef[]
+  }
+  readonly projects: readonly (Ranked<string> & { readonly pages: number })[]
+  readonly coauthors: readonly Ranked<string>[]
+  readonly notation: NotationCounts
+  readonly longestLine: WrittenLine | null
+  readonly firstLine: WrittenLine | null
+  readonly lastLine: WrittenLine | null
+}
+
+declare global {
+  interface Window {
+    __WRAPPED__?: WrappedData
+  }
+}

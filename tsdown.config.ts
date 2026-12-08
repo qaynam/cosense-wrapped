@@ -1,12 +1,12 @@
 import { defineConfig } from "tsdown"
 
 export default defineConfig({
-  entry: { cli: "src/cli.ts" },
+  entry: { cli: "src/cli/main.ts" },
   format: "esm",
   platform: "node",
   target: "node22",
   outDir: "dist",
-  // dist/site は Astro が書くので消さない
+  // clean: true にしないのは、dist/site を Astro が書くため。
   clean: false,
   dts: false,
 })

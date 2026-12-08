@@ -1,12 +1,23 @@
-/**
- * `--demo` とテストとスクリーンショットのための作り物のデータ。プロジェクトも人もページも、すべて架空。
- * 同じ年なら毎回同じデータになる。
- */
-import { LINK_CANDIDATES, ownPagesWrittenThisYear, mineThisYear } from "./analyze.js"
-import type { SourceLine, SourcePage, WrappedInput } from "./types.js"
-import { pageKey } from "./types.js"
+// プロジェクトも人もページも、すべて架空。実データから作った例は、公開するリポジトリに入れられないため。
+import type { Me, PageKey, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
+import { pageKey } from "../model/source.js"
+import { LINK_CANDIDATES, mineThisYear, ownPagesWrittenThisYear } from "./analyze.js"
 
-const ME = { id: "demo-user-0001", name: "tsumugi", displayName: "つむぎ" }
+// 似顔絵の写真は使えない (実在の人に見える) ので、色と形だけで描いたアバターにする。
+const AVATAR_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">',
+  '<rect width="96" height="96" fill="#ffe45c"/>',
+  '<circle cx="48" cy="112" r="44" fill="#3d72f5"/>',
+  '<circle cx="48" cy="46" r="21" fill="#ffcfc6"/>',
+  '<path d="M26 44c0-15 10-23 22-23s22 8 22 23c-6-9-13-12-22-12s-16 3-22 12z" fill="#342d9c"/>',
+  '<circle cx="40" cy="48" r="2.6" fill="#1f2328"/><circle cx="56" cy="48" r="2.6" fill="#1f2328"/>',
+  '<path d="M42 56q6 5 12 0" stroke="#1f2328" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+  "</svg>",
+].join("")
+
+export const DEMO_AVATAR = `data:image/svg+xml;base64,${btoa(AVATAR_SVG)}`
+
+const ME: Me = { id: "demo-user-0001", name: "tsumugi", displayName: "つむぎ", photoDataUrl: DEMO_AVATAR }
 const OTHERS = [
   { id: "demo-user-0002", name: "kai", displayName: "かい" },
   { id: "demo-user-0003", name: "rin", displayName: "りん" },
@@ -15,7 +26,7 @@ const OTHERS = [
 ]
 const PROJECTS = ["tsumugi-notes", "kitchen-lab", "book-circle", "open-garden", "tiny-tools"]
 
-/** 種から決まる乱数 (mulberry32)。デモを毎回同じにするため。 */
+// Math.random を使わないのは、スクリーンショットとテストで毎回同じデータにしたいため。
 const random = (seed: number) => {
   let state = seed >>> 0
   const next = (): number => {
@@ -105,7 +116,6 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
     return days
   }
 
-  /** その年のある日時。忙しい月・週末・夜に寄せる。 */
   const momentThisYear = (): number => {
     for (;;) {
       const month = rand.weighted(monthWeights)
@@ -136,7 +146,7 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
 
   const pages: SourcePage[] = []
   const usedTitles = new Set<string>()
-  /** 同じ名前が続いたら、Cosense でよくあるように日付を付けて分ける。 */
+  // 同じタイトルを 2 度使うと別のページにならないので、Cosense の人がよくするように日付を付けて分ける。
   const titleFor = (created: number): string => {
     const date = new Date(created * 1000)
     const stamp = `${date.getUTCMonth() + 1}/${date.getUTCDate()}`
@@ -171,7 +181,7 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
       created,
       updated,
       views: Math.round(rand.next() ** 3 * 900) + rand.int(1, 20),
-      linked: Math.round(rand.next() ** 2 * 40),
+      linkedFromCount: Math.round(rand.next() ** 2 * 40),
       creatorId: creator,
       lines,
     }
@@ -196,7 +206,7 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
       created: at,
       updated: at,
       views: rand.int(40, 300),
-      linked: rand.int(2, 12),
+      linkedFromCount: rand.int(2, 12),
       creatorId: ME.id,
       lines: text.map((line) => ({ id: lineId(), text: line, updated: at, userId: ME.id })),
     }
@@ -216,14 +226,12 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
   )
 
   const isMine = mineThisYear(ME.id, year, timeZone)
-  const incomingThisYear: Record<string, number> = {}
-  const candidates = ownPagesWrittenThisYear(pages, ME, isMine)
-    .toSorted((a, b) => b.linked - a.linked)
-    .slice(0, LINK_CANDIDATES)
-  for (const page of candidates) incomingThisYear[pageKey(page.project, page.id)] = Math.round(page.linked * (0.3 + rand.next() * 0.6))
-
-  const userNames: Record<string, string> = {}
-  for (const other of OTHERS) userNames[other.id] = other.displayName
+  const linksFromThisYear: Record<PageKey, number> = Object.fromEntries(
+    ownPagesWrittenThisYear(pages, ME, isMine)
+      .toSorted((a, b) => b.linkedFromCount - a.linkedFromCount)
+      .slice(0, LINK_CANDIDATES)
+      .map((page) => [pageKey(page.project, page.id), Math.round(page.linkedFromCount * (0.3 + rand.next() * 0.6))]),
+  )
 
   return {
     year,
@@ -232,7 +240,7 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
     me: ME,
     projects: PROJECTS,
     pages,
-    incomingThisYear,
+    linksFromThisYear,
     userPages: [
       {
         project: "tsumugi-notes",
@@ -247,6 +255,6 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
         ].join("\n"),
       },
     ],
-    userNames,
+    displayNames: Object.fromEntries(OTHERS.map((other) => [other.id, other.displayName])),
   }
 }

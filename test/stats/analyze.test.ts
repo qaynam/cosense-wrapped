@@ -1,21 +1,20 @@
 import { describe, expect, it } from "vitest"
 
-import { buildWrapped, charsOf, linkCandidates } from "../src/analyze.js"
-import { demoInput } from "../src/demo.js"
-import type { SourceLine, SourcePage, WrappedInput } from "../src/types.js"
+import type { SourceLine, SourcePage, WrappedInput } from "../../src/model/source.js"
+import { buildWrapped, charsOf, linkCandidates } from "../../src/stats/analyze.js"
+import { demoInput } from "../../src/stats/demo.js"
 
-const ME = { id: "me-0001", name: "example-user", displayName: "Example" }
+const ME = { id: "me-0001", name: "example-user", displayName: "Example", photoDataUrl: null }
 const OTHER = "other-0002"
 const TZ = "Asia/Tokyo"
 
-/** 東京の時刻を Unix 秒にする。 */
-const tokyo = (iso: string): number => Date.parse(`${iso}+09:00`) / 1000
+const tokyoUnixSeconds = (iso: string): number => Date.parse(`${iso}+09:00`) / 1000
 
 let lineNumber = 0
 const line = (text: string, at: string, userId = ME.id): SourceLine => ({
   id: String(lineNumber++).padStart(24, "0"),
   text,
-  updated: tokyo(at),
+  updated: tokyoUnixSeconds(at),
   userId,
 })
 
@@ -25,7 +24,7 @@ const page = (fields: Partial<SourcePage> & Pick<SourcePage, "title" | "lines">)
   created: fields.lines[0]!.updated,
   updated: Math.max(...fields.lines.map((entry) => entry.updated)),
   views: 0,
-  linked: 0,
+  linkedFromCount: 0,
   creatorId: ME.id,
   ...fields,
 })
@@ -37,9 +36,9 @@ const input = (pages: SourcePage[], extra: Partial<WrappedInput> = {}): WrappedI
   me: ME,
   projects: ["sample-project"],
   pages,
-  incomingThisYear: {},
+  linksFromThisYear: {},
   userPages: [],
-  userNames: {},
+  displayNames: {},
   ...extra,
 })
 
@@ -67,7 +66,7 @@ describe("buildWrapped", () => {
     )
     expect(data.totals.chars).toBe(2 + 10)
     expect(data.totals.lines).toBe(2)
-    expect(data.byMonth[2]).toBe(12)
+    expect(data.charsByMonth[2]).toBe(12)
     expect(data.topics).toEqual([{ name: "リンク", kind: "link", count: 1 }])
     expect(data.totals.coauthors).toBe(1)
   })
@@ -76,8 +75,8 @@ describe("buildWrapped", () => {
     // 東京の 1 月 1 日 0 時 30 分は、UTC ではまだ前の年
     const data = buildWrapped(input([page({ title: "元日", lines: [line("元日", "2026-01-01T00:30:00")] })]))
     expect(data.totals.lines).toBe(1)
-    expect(data.byDay[0]).toBe(2)
-    expect(data.byHour[0]).toBe(2)
+    expect(data.charsByDayOfYear[0]).toBe(2)
+    expect(data.charsByHour[0]).toBe(2)
     expect(data.topDay).toEqual({ date: "2026-01-01", chars: 2 })
   })
 
@@ -143,7 +142,7 @@ describe("buildWrapped", () => {
       ),
     )
     expect(data.userScripts.made).toEqual([
-      expect.objectContaining({ title: "道具", fileName: "script.js", kind: "script", lines: 3 }),
+      expect.objectContaining({ title: "道具", fileName: "script.js", kind: "script", linesWritten: 3 }),
     ])
     expect(data.userScripts.used).toEqual([
       { project: "shared-tools", title: "道具", url: "https://scrapbox.io/shared-tools/%E9%81%93%E5%85%B7" },
@@ -153,13 +152,13 @@ describe("buildWrapped", () => {
 
   it("今年のリンクの数で、一番関連付けられたページを決める", () => {
     const pages = [
-      page({ title: "A", linked: 30, lines: [line("A", "2026-02-01T10:00:00")] }),
-      page({ title: "B", linked: 10, lines: [line("B", "2026-02-01T10:00:00")] }),
+      page({ title: "A", linkedFromCount: 30, lines: [line("A", "2026-02-01T10:00:00")] }),
+      page({ title: "B", linkedFromCount: 10, lines: [line("B", "2026-02-01T10:00:00")] }),
     ]
     const data = buildWrapped(
-      input(pages, { incomingThisYear: { "sample-project/page-A": 2, "sample-project/page-B": 7 } }),
+      input(pages, { linksFromThisYear: { "sample-project/page-A": 2, "sample-project/page-B": 7 } }),
     )
-    expect(data.mostLinked.map((entry) => [entry.item.title, entry.count, entry.linkedTotal])).toEqual([
+    expect(data.mostLinked.map((entry) => [entry.item.title, entry.count, entry.linkedFromCount])).toEqual([
       ["B", 7, 10],
       ["A", 2, 30],
     ])
@@ -168,8 +167,8 @@ describe("buildWrapped", () => {
 
   it("自分のユーザーページは、読まれた・リンクされたページに入れない", () => {
     const pages = [
-      page({ title: "example-user", views: 900, linked: 50, lines: [line("example-user", "2026-02-01T10:00:00")] }),
-      page({ title: "notes", views: 40, linked: 3, lines: [line("notes", "2026-02-01T10:00:00")] }),
+      page({ title: "example-user", views: 900, linkedFromCount: 50, lines: [line("example-user", "2026-02-01T10:00:00")] }),
+      page({ title: "notes", views: 40, linkedFromCount: 3, lines: [line("notes", "2026-02-01T10:00:00")] }),
     ]
     const data = buildWrapped(input(pages))
     expect(data.mostViewed.map((entry) => entry.item.title)).toEqual(["notes"])

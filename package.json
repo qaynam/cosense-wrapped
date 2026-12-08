@@ -29,7 +29,8 @@
   },
   "dependencies": {
     "@cosense-toolbox/api": "0.1.0-beta.10",
-    "@cosense-toolbox/parser": "0.1.0-beta.10"
+    "@cosense-toolbox/parser": "0.1.0-beta.10",
+    "effect": "^3.22.6"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
