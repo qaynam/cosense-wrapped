@@ -16,7 +16,7 @@
   },
   "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "build": "pnpm run build:cli && pnpm run build:site",
+    "build": "tsdown && astro build",
     "build:cli": "tsdown",
     "build:site": "astro build",
     "dev": "astro dev",
@@ -26,7 +26,8 @@
     "typecheck": "astro check && tsc --noEmit",
     "check:forbidden": "node scripts/check-forbidden.mjs",
     "release:dist": "node scripts/release-dist.mjs",
-    "prepare": "node scripts/prepare.mjs"
+    "prepare": "node scripts/prepare.mjs",
+    "prepack": "node --run build"
   },
   "dependencies": {
     "@cosense-toolbox/api": "0.1.0-beta.10",

@@ -1,19 +1,13 @@
-// `pnpm install` と、`npx github:…` で入れたときに npm が走らせる。
-// git の作業コピーなら commit 前の確認を有効にし、ページと CLI をビルドする。
+// `pnpm install` のときに走る。git の作業コピーなら、commit 前の確認 (.githooks) を有効にする。
+// ビルドはここでせず、prepack (npm pack と npm publish の前) と pnpm build でする。
+// npm は git から入れるときに prepare を走らせるので、ここでビルドすると、入れる人のマシンで開発用の依存を入れることになる。
 import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
-
-const run = (command, args) => execFileSync(command, args, { stdio: "inherit" })
 
 if (existsSync(".git") && existsSync(".githooks/pre-commit") && process.env.CI === undefined) {
   try {
     execFileSync("git", ["config", "core.hooksPath", ".githooks"], { stdio: "ignore" })
   } catch {
-    // git が無い環境で失敗にしないのは、commit 前の確認が無くてもビルドは済ませたいため。
+    // git が無い環境でも install を止めない。
   }
-}
-
-if (process.env.COSENSE_WRAPPED_SKIP_BUILD !== "1") {
-  run("npx", ["--no-install", "tsdown"])
-  run("npx", ["--no-install", "astro", "build"])
 }

@@ -17,7 +17,8 @@ npx github:qaynam/cosense-wrapped#dist 2026
 npx github:qaynam/cosense-wrapped#dist <year>
 
 # 手元の作業コピーから
-pnpm install          # CLI とページのビルドまで走る
+pnpm install
+pnpm build
 npx . <year>
 bun run start <year>
 node dist/cli.mjs <year>
@@ -36,7 +37,8 @@ Node.js 22.12 以上が要る。
 
 `#dist` は、ビルドしたものを置いたブランチ (下の「配布」を参照)。
 実行に要る依存だけを、版を固めて入れる。
-`#dist` を付けずに `npx github:qaynam/cosense-wrapped` としても動くが、開発用の依存を 400 余り入れて、その場でビルドするので時間がかかる。
+`#dist` を付けない `npx github:qaynam/cosense-wrapped` では動かない。
+npm は git から入れるとき `prepare` しか走らせず、ビルドは `prepack` でするため。
 
 ### トークン
 
@@ -348,7 +350,13 @@ CI では、リポジトリの secret `COSENSE_WRAPPED_FORBIDDEN` を禁止語�
 
 ## 配布
 
-npm には出さず、ビルドしたものを置いた `dist` ブランチから `npx github:qaynam/cosense-wrapped#dist` で入れる。
+いまは npm に出さず、ビルドしたものを置いた `dist` ブランチから `npx github:qaynam/cosense-wrapped#dist` で入れる。
+
+npm には、package.json の `"private": true` を外せば出せるようにしてある。
+
+- ビルドは `prepack` でする (`npm pack` と `npm publish` の前に走る)。`prepare` は git のフックを設定するだけ
+- 入るのは `dist/`・README・LICENSE・package.json だけ (`files`)
+- 実行に要る依存は、版を固めて書く
 `dist` ブランチには、`dist/`・README・LICENSE と、script と開発用の依存を落とした package.json、依存の版を固めた `npm-shrinkwrap.json` だけを置く。
 
 main を進めたら、次で `dist` ブランチを作り直して送る。
