@@ -18,8 +18,24 @@ export interface DeckOptions {
 
 // 上下に滑らせずに、真ん中の小さな枠 (ページ一覧のタイル) から広げるのは、画面を下っている感じを出さず、
 // ページを 1 枚ずつ開いている感じにするため。
-const TILE = "inset(41% 38% 41% 38% round 14px)"
-const FULL = "inset(0% 0% 0% 0% round 0px)"
+export const insetAt = (open: number): string => {
+  const closed = 1 - open
+  return `inset(${41 * closed}% ${38 * closed}% ${41 * closed}% ${38 * closed}% round ${14 * closed}px)`
+}
+
+// clip-path の文字列を GSAP に渡さないのは、ブラウザが inset(41% 38% 41% 38%) を inset(41% 38%) と
+// 短くして返し、始めと終わりの数の並びがずれて、真ん中ではなく左下の角から広がるため。
+const reveal = (section: HTMLElement, from: number, to: number, vars: gsap.TweenVars): gsap.core.Tween => {
+  const state = { open: from }
+  section.style.clipPath = insetAt(from)
+  return gsap.to(state, {
+    open: to,
+    ...vars,
+    onUpdate: () => {
+      section.style.clipPath = insetAt(state.open)
+    },
+  })
+}
 
 const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -76,11 +92,11 @@ export const createDeck = ({ sections, builds, start, onChange }: DeckOptions): 
     }
     if (forward) {
       build?.pause(0)
-      gsap.set(to, { zIndex: 2, clipPath: TILE })
+      gsap.set(to, { zIndex: 2 })
       gsap
         .timeline({ onComplete: finish })
         .to(innerOf(from), { scale: 0.94, autoAlpha: 0, duration: 0.42, ease: "power2.in" }, 0)
-        .to(to, { clipPath: FULL, duration: 0.82, ease: "expo.inOut" }, 0)
+        .add(reveal(to, 0, 1, { duration: 0.82, ease: "expo.inOut" }), 0)
         .add(() => void build?.play(0), 0.4)
       return
     }
@@ -89,7 +105,7 @@ export const createDeck = ({ sections, builds, start, onChange }: DeckOptions): 
     gsap.set(to, { zIndex: 1 })
     gsap
       .timeline({ onComplete: finish })
-      .to(from, { clipPath: TILE, duration: 0.7, ease: "expo.inOut" }, 0)
+      .add(reveal(from, 1, 0, { duration: 0.7, ease: "expo.inOut" }), 0)
       .to(from, { autoAlpha: 0, duration: 0.2 }, 0.5)
       .fromTo(innerOf(to), { scale: 0.94, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.6, ease: "expo.out" }, 0.2)
   }
