@@ -25,6 +25,14 @@ const OTHERS = [
   { id: "demo-user-0005", name: "momo", displayName: "もも" },
 ]
 const PROJECTS = ["tsumugi-notes", "kitchen-lab", "book-circle", "open-garden", "tiny-tools"]
+// プロジェクトのいまの大きさ。書いたページより多ければよいので、数は決め打ちにする。
+const PROJECT_SIZES: Readonly<Record<string, { readonly pages: number; readonly members: number }>> = {
+  "tsumugi-notes": { pages: 1_284, members: 1 },
+  "kitchen-lab": { pages: 862, members: 7 },
+  "book-circle": { pages: 2_315, members: 12 },
+  "open-garden": { pages: 5_406, members: 38 },
+  "tiny-tools": { pages: 417, members: 4 },
+}
 
 // Math.random を使わないのは、スクリーンショットとテストで毎回同じデータにしたいため。
 const random = (seed: number) => {
@@ -286,5 +294,6 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
     displayNames: Object.fromEntries(OTHERS.map((other) => [other.id, other.displayName])),
     // 自分のアイコンは、どのプロジェクトでも作り物のアバターにする。
     iconImages: Object.fromEntries(PROJECTS.map((project) => [iconKey(project, ME.name), DEMO_AVATAR])),
+    projectSizes: PROJECT_SIZES,
   }
 }

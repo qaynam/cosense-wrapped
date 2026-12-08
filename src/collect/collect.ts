@@ -7,7 +7,7 @@ import {
 } from "@cosense-toolbox/api/effect"
 import { Effect, Option, Redacted, Ref, Schema } from "effect"
 
-import type { IconKey, IncomingLinks, Me, PageKey, SourcePage, UserPageText, WrappedInput } from "../model/source.js"
+import type { IconKey, IncomingLinks, Me, PageKey, ProjectSize, SourcePage, UserPageText, WrappedInput } from "../model/source.js"
 import { pageKey, SourcePage as SourcePageSchema } from "../model/source.js"
 import { iconKey, LINKING_PAGES, linkCandidates, quotedIcons, titleKey } from "../stats/analyze.js"
 import { localDate, yearCutoff } from "../stats/time.js"
@@ -90,12 +90,18 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
     const cutoff = yearCutoff(year)
     const candidateOf = isCandidate(me.id, cutoff)
 
+    // 書いたページの候補と、プロジェクトの全ページの数 (一覧の答えの count) を返す。
+    interface Scanned {
+      readonly candidates: readonly ListedPage[]
+      readonly total: number
+    }
+
     const scanFrom = (
       project: string,
       index: number,
       found: readonly ListedPage[],
       skip: number,
-    ): Effect.Effect<readonly ListedPage[], FetchError | CacheWriteError, Needs> =>
+    ): Effect.Effect<Scanned, FetchError | CacheWriteError, Needs> =>
       Effect.gen(function* () {
         const chunk = yield* fetchPageListChunk({ origin, pat: config.pat, project, skip })
         const merged = mergeById(found, chunk.pages.filter(candidateOf))
@@ -108,13 +114,13 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
           candidates: merged,
         })
         yield* emit(CollectEvent.ListRead({ index, listed: Math.min(nextSkip, chunk.count), total: chunk.count }))
-        return complete ? merged : yield* scanFrom(project, index, merged, nextSkip)
+        return complete ? { candidates: merged, total: chunk.count } : yield* scanFrom(project, index, merged, nextSkip)
       })
 
     const scan = (project: string, index: number) =>
       Effect.gen(function* () {
         const saved = config.refresh ? Option.none() : yield* cached([...base, "scan", project], ScanState, LIST_MAX_AGE_MS)
-        if (Option.isSome(saved) && saved.value.complete) return saved.value.candidates
+        if (Option.isSome(saved) && saved.value.complete) return { candidates: saved.value.candidates, total: saved.value.total }
         return yield* scanFrom(
           project,
           index,
@@ -142,7 +148,7 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
     const readProject = (project: string, index: number) =>
       Effect.gen(function* () {
         yield* emit(CollectEvent.ProjectStarted({ index, name: project }))
-        const candidates = yield* scan(project, index)
+        const { candidates, total } = yield* scan(project, index)
         const done = yield* Ref.make(0)
         const pages = yield* Effect.forEach(
           candidates,
@@ -156,14 +162,28 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
         )
         const read = pages.flatMap(Option.toArray)
         yield* emit(CollectEvent.ProjectFinished({ index, pages: read.length }))
-        return read
+        return { pages: read, total: total as number | null }
       }).pipe(
         Effect.catchAll((error) =>
-          Effect.as(emit(CollectEvent.ProjectSkipped({ index, reason: error._tag })), [] as SourcePage[]),
+          Effect.as(emit(CollectEvent.ProjectSkipped({ index, reason: error._tag })), {
+            pages: [] as SourcePage[],
+            total: null,
+          }),
         ),
       )
 
-    const pages = (yield* Effect.forEach(projects, readProject, { concurrency })).flat()
+    const read = yield* Effect.forEach(projects, readProject, { concurrency })
+    const pages = read.flatMap((project) => project.pages)
+    // 人数は参加しているプロジェクトの一覧に入っているので、プロジェクトごとに聞き直さない。
+    const projectSizes = Object.fromEntries(
+      projects.map((name, index) => [
+        name,
+        {
+          pages: read[index]?.total ?? null,
+          members: joined.find((project) => project.name === name)?.usersCount ?? null,
+        } satisfies ProjectSize,
+      ]),
+    )
 
     const linkTargets = linkCandidates(pages, me, year, timeZone)
     const linkAdvanced = yield* counting("links", linkTargets.length)
@@ -268,6 +288,7 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
       userPages: userPages.flat(),
       displayNames: Object.fromEntries(users.flat().flatMap((user) => (user.name === "" ? [] : [[user.id, user.name]]))),
       iconImages: Object.fromEntries(iconImages.flat()) as Record<IconKey, string>,
+      projectSizes,
     }
   })
 

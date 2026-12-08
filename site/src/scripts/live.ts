@@ -325,11 +325,13 @@ interface PreviewOf {
 }
 
 // ページの名前に指やマウスを置くと、そのページの始めの行を、Cosense のリンクの見本のように出す。
-// 読まれたページの一覧 (data-preview) と、つながりの図のまわりのページ (data-linking) で使う。
+// 読まれたページの一覧 (data-preview) と、つながりの図のまわりのページ (data-linking)、プロジェクトの一覧 (data-project) で使う。
+// anchorOf は札を横に付ける要素。行の全体に付けると、横に入る場所が無くなる。
 const setupPreview = (
   slide: HTMLElement,
   selector: string,
   entryOf: (spot: HTMLElement) => PreviewOf | undefined,
+  anchorOf?: (spot: HTMLElement) => Element,
 ): Watched | null => {
   const spots = [...slide.querySelectorAll<HTMLElement>(selector)]
   if (spots.length === 0) return null
@@ -374,7 +376,8 @@ const setupPreview = (
     card.replaceChildren(title, entry.preview.length > 0 ? list : empty)
     // 画面の右半分にある名前には左に、左半分にある名前には右に出す。横に入らなければ、名前の上か下に出す。
     // 一覧の行は順位の数字ごと避ける。見出しは、左の列の全体でなく、ページ名のところに付ける。
-    const box = (spot instanceof HTMLLIElement || spot.matches("a") ? spot : (spot.querySelector("a") ?? spot)).getBoundingClientRect()
+    const anchor = anchorOf?.(spot) ?? (spot instanceof HTMLLIElement || spot.matches("a") ? spot : (spot.querySelector("a") ?? spot))
+    const box = anchor.getBoundingClientRect()
     const width = card.offsetWidth
     const height = card.offsetHeight
     const besideLeft = box.left - width - 16
@@ -435,6 +438,15 @@ const setupPreview = (
   })
   return { holding, reset: hide }
 }
+
+// プロジェクトの札の行。数は Cosense の太字の記法で書き、見本の中で太く出す。分からない数の行は出さない。
+const projectLines = (entry: WrappedData["projects"][number]): PreviewLine[] =>
+  [
+    entry.projectPages === null ? null : `いまのページ数 [* ${num(entry.projectPages)}]ページ`,
+    entry.members === null ? null : `参加している人 [* ${num(entry.members)}]人`,
+    `今年あなたが作ったページ [* ${num(entry.pagesCreated)}]ページ`,
+    `今年あなたが足した文字 [* ${num(entry.count)}]文字`,
+  ].flatMap((text) => (text === null ? [] : [{ text, indent: 1 }]))
 
 // コードの行に指やマウスを置くと、その行を今の行として明るくし、エディタのようなカーソルを文字の境目に置く。
 const setupCaret = (slide: HTMLElement): Watched | null => {
@@ -501,6 +513,7 @@ export const setupLive = (sections: readonly HTMLElement[], data: WrappedData): 
   const linked = section("linked")
   const viewed = section("viewed")
   const scripts = section("scripts")
+  const projects = section("projects")
   const watched = [
     calendar === undefined ? null : setupCalendarTip(data, calendar),
     hours === undefined ? null : setupClockTip(data, hours),
@@ -515,6 +528,17 @@ export const setupLive = (sections: readonly HTMLElement[], data: WrappedData): 
           return entry === undefined ? undefined : { title: entry.item.title, preview: entry.preview }
         }),
     scripts === undefined ? null : setupCaret(scripts),
+    projects === undefined
+      ? null
+      : setupPreview(
+          projects,
+          "[data-project]",
+          (spot) => {
+            const entry = data.projects[Number(spot.dataset.project)]
+            return entry === undefined ? undefined : { title: `/${entry.item}`, preview: projectLines(entry) }
+          },
+          (spot) => spot.querySelector(".hbar-name") ?? spot,
+        ),
   ].filter((part) => part !== null)
   return {
     holding: () => watched.some((part) => part.holding()),

@@ -1,6 +1,7 @@
 // 利用者のページから来た文字列は、すべて esc を通してから HTML に埋める。ページのタイトルや行は
 // 何でも書けるので、通さないとそのまま HTML として動く。
 import type { PageRef, Topic, WrappedData } from "../../../../src/model/wrapped"
+import { CARD_CAPTION, cardContent, DEFAULT_CARD_OPTIONS } from "../share/card-content"
 import { argmax, charsLikened, dayLabel, esc, momentLabel, num, partOfDay, weekdayName } from "./format"
 
 export type Theme = "ground" | "paper" | "blue" | "code" | "badge" | "lemon" | "ink"
@@ -115,8 +116,6 @@ const intro = (d: WrappedData): Slide => {
       return `<span class="float-tile" style="--x:${x}%;--y:${y}%;--r:${r}deg;--i:${index}"><b>${esc(title)}</b><i></i><i></i></span>`
     })
     .join("")
-  // 年は 1 文字ずつの箱に分けて置く。打ち込む演出 (motion.ts) で、まだ打っていない文字の幅を空けておき、行が揺れないようにするため。
-  const year = [...String(d.year)].map((char) => `<span class="intro-ch ch">${char}</span>`).join("")
   return {
     id: "intro",
     theme: "ground",
@@ -124,7 +123,7 @@ const intro = (d: WrappedData): Slide => {
       <div class="float-field" aria-hidden="true">${tiles}</div>
       <div class="intro">
         <p class="intro-who">${userIcon(d, "l")}<span>${esc(d.user.displayName)}</span></p>
-        <h1 class="intro-year" aria-label="${d.year}"><span class="intro-br" aria-hidden="true">[</span><span class="intro-text" aria-hidden="true"><span class="intro-sel"></span>${year}</span><span class="intro-br" aria-hidden="true">]</span><span class="intro-caret" aria-hidden="true"></span></h1>
+        <h1 class="intro-year" aria-label="${d.year}"><span class="intro-br" aria-hidden="true">[</span><span class="intro-text" aria-hidden="true"><span class="intro-sel"></span>${d.year}</span><span class="intro-br" aria-hidden="true">]</span><span class="intro-caret" aria-hidden="true"></span></h1>
         <p class="intro-lede">あなたの 1年間の Cosense を振り返る。</p>
         <p class="scroll-hint">スクロールかタップで次へ <span aria-hidden="true">↓</span></p>
       </div>`,
@@ -364,8 +363,8 @@ const linked = (d: WrappedData): Slide | null => {
       const source = thisYear ? top.linkedFrom[index] : undefined
       const place = `left:${spot.x}%;top:${spot.y}%`
       return source === undefined
-        ? `<span class="node" data-a="pop" style="${place}"></span>`
-        : `<a class="node node-named" data-a="pop" data-linking="${index}" style="${place}" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer"><span class="node-title">${esc(source.title)}</span></a>`
+        ? `<span class="node" data-a="pop" style="${place};--n:${index}"></span>`
+        : `<a class="node node-named" data-a="pop" data-linking="${index}" style="${place};--n:${index}" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer"><span class="node-title">${esc(source.title)}</span></a>`
     })
     .join("")
   return {
@@ -505,11 +504,12 @@ const projects = (d: WrappedData): Slide | null => {
     theme: "paper",
     html: `
       <h2 class="headline" data-a="rise">一番書いたプロジェクトは ${bracket(`/${esc(d.projects[0]!.item)}`)}</h2>
+      <p class="note" data-a="rise">${byPointer("プロジェクトの名前にマウスを置くと", "プロジェクトの名前を長く押すと")}、そのプロジェクトの大きさと、あなたが書いた量が出ます。</p>
       <ol class="hbars">${d.projects
         .slice(0, 8)
         .map(
           (entry, index) =>
-            `<li class="${index >= 5 ? "extra" : ""}" data-a="rise"><span class="hbar-name">/${esc(entry.item)}</span><span class="hbar"><span class="hbar-fill" data-a="grow-x" style="--w:${((entry.count / most) * 100).toFixed(1)}%"></span></span><span class="hbar-count">${num(entry.count)}文字 · ${num(entry.pages)}ページ</span></li>`,
+            `<li class="${index >= 5 ? "extra" : ""}" data-a="rise" data-project="${index}"><span class="hbar-name">/${esc(entry.item)}</span><span class="hbar"><span class="hbar-fill" data-a="grow-x" style="--w:${((entry.count / most) * 100).toFixed(1)}%"></span></span><span class="hbar-count">${num(entry.count)}文字 · ${num(entry.pages)}ページ</span></li>`,
         )
         .join("")}</ol>`,
   }
@@ -531,7 +531,8 @@ const notation = (d: WrappedData): Slide => {
     [`<span class="n-quote">&gt; 引用</span>`, n.quotes, "引用"],
     [`<span class="n-math">[$ 数式]</span>`, n.formulas, "数式"],
   ]
-  const shown = rows.filter(([, count]) => count > 0)
+  // 多い順に並べて順位を付ける。並びの順で、どの記法をよく使ったかが分かるようにするため。
+  const shown = rows.filter(([, count]) => count > 0).toSorted(([, a], [, b]) => b - a)
   const indentMost = Math.max(1, ...n.linesByIndent)
   const deepest = n.linesByIndent.findLastIndex((count) => count > 0)
   const indents = n.linesByIndent
@@ -552,7 +553,7 @@ const notation = (d: WrappedData): Slide => {
           <ul class="n-rows">${shown
             .map(
               ([sample, count, label], index) =>
-                `<li class="${index >= 6 ? "extra" : ""}" data-a="rise"><span class="n-sample">${sample}</span><span class="n-label">${label}</span><b>${num(count)}</b></li>`,
+                `<li class="${index >= 6 ? "extra" : ""}" data-a="rise"><span class="n-rank">#${index + 1}</span><span class="n-sample">${sample}</span><span class="n-label">${label}</span><b>${num(count)}</b></li>`,
             )
             .join("")}</ul>
         </article>
@@ -614,7 +615,7 @@ const summary = (d: WrappedData): Slide => {
     id: "summary",
     theme: "blue",
     html: `
-      <article class="card summary">
+      <article class="card summary" data-a="rise">
         <h3 class="card-title" data-a="typeline">${esc(d.user.displayName)} の ${d.year}年</h3>
         <ul class="summary-lines">
           ${line(0, `${userIcon(d, "s")} ${link(`${num(d.totals.chars)}文字`)}を書いた`)}
@@ -630,21 +631,40 @@ const summary = (d: WrappedData): Slide => {
   }
 }
 
-// ここで描かないのは、canvas はページに置かれてからでないと描けないため (描くのは share.ts)。
-// 選ぶところは、まとめの画面と同じ Cosense のページの形 (題と点の付いた行) にして、右下に置く。
-// details にするのは、たたむと見本の画像を隠さずに全部見られるため。
-const share = (d: WrappedData): Slide => ({
-  id: "share",
-  theme: "ink",
-  html: `
-    <div class="share" data-share>
-      <figure class="share-preview" data-a="rise">
-        <canvas data-card width="1200" height="675" role="img" aria-label="保存する画像の見本"></canvas>
-      </figure>
-      <details class="card share-panel" data-a="rise" open>
+// 保存する画像と同じ中身 (cardContent の既定、数字だけ) を、画面いっぱいの青の上に HTML で並べる。
+// 画像そのもの (canvas) は、右下の選ぶところを開いたときに見本として出す。描くのは share.ts。
+// 選ぶところは、まとめの画面と同じ Cosense のページの形 (題と点の付いた行) にする。
+// details にするのは、たたむと後ろの画面を隠さずに全部見られるため。
+const share = (d: WrappedData): Slide => {
+  const content = cardContent(d, DEFAULT_CARD_OPTIONS)
+  const stats = content.stats
+    .map(
+      (stat, index) =>
+        `<li class="share-stat" data-a="pop" style="--i:${index}"><small>${esc(stat.label)}</small><b>${esc(stat.value)}<span>${esc(stat.unit)}</span></b></li>`,
+    )
+    .join("")
+  return {
+    id: "share",
+    theme: "blue",
+    html: `
+    <div class="share-shapes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="share">
+      <div class="share-board">
+        <p class="share-brand" data-a="rise">cosense-wrapped</p>
+        <p class="share-tag" data-a="rise">${esc(content.hashtag)}</p>
+        <div class="share-hero">
+          <h2 class="share-year" aria-label="${d.year}"><span class="share-br" aria-hidden="true">[</span><span class="share-text" aria-hidden="true"><span class="share-sel"></span>${d.year}</span><span class="share-br" aria-hidden="true">]</span><span class="share-caret" aria-hidden="true"></span></h2>
+          <p class="share-caption" data-a="rise">${esc(CARD_CAPTION)}</p>
+        </div>
+        <ul class="share-stats">${stats}</ul>
+      </div>
+      <details class="card share-panel" data-share data-a="rise">
         <summary class="card-title">${d.year}年を、1枚に</summary>
+        <figure class="share-preview">
+          <canvas data-card width="1200" height="675" role="img" aria-label="保存する画像の見本"></canvas>
+        </figure>
         <ul class="share-lines">
-          <li id="share-size">サイズ</li>
+          <li id="share-size">大きさ <small>この画面の形に合わせて選んでいます</small></li>
           <li class="share-group" role="radiogroup" aria-labelledby="share-size">
             <label class="choice"><input type="radio" name="card-format" value="landscape" checked> 横 1200×675 <small>X 向け</small></label>
             <label class="choice"><input type="radio" name="card-format" value="portrait"> 縦 1080×1920 <small>ストーリー向け</small></label>
@@ -665,7 +685,8 @@ const share = (d: WrappedData): Slide => ({
         <p class="outro"><a href="./about/">集計の方法</a><a href="#intro" data-restart>もう一度見る</a></p>
       </details>
     </div>`,
-})
+  }
+}
 
 export const buildSlides = (d: WrappedData): Slide[] =>
   [

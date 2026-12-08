@@ -123,7 +123,14 @@ export interface WrappedData {
     // いま有効かは分からない。ユーザーページの script.js が読み込んでいるかを見ているだけ。
     readonly used: readonly PageRef[]
   }
-  readonly projects: readonly (Ranked<string> & { readonly pages: number })[]
+  // count はその年に書いた文字、pages はその年に書いたページ、pagesCreated はその年に作ったページ。
+  // projectPages と members はプロジェクトのいまの大きさで、その年の数ではない。読めなかったときは null。
+  readonly projects: readonly (Ranked<string> & {
+    readonly pages: number
+    readonly pagesCreated: number
+    readonly projectPages: number | null
+    readonly members: number | null
+  })[]
   readonly coauthors: readonly Ranked<string>[]
   readonly notation: NotationCounts
   readonly longestLine: WrittenLine | null

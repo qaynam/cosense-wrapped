@@ -7,6 +7,9 @@ export const CARD_SIZES: Record<CardFormat, { readonly width: number; readonly h
   portrait: { width: 1080, height: 1920 },
 }
 
+// 画像の形は、見ている画面の形に合わせる。横長の画面 (パソコン) なら横の画像、縦長の画面 (スマホ) ならストーリー向けの縦の画像。
+export const formatFor = (width: number, height: number): CardFormat => (width >= height ? "landscape" : "portrait")
+
 export interface CardOptions {
   readonly format: CardFormat
   readonly includeName: boolean
@@ -31,6 +34,8 @@ export interface CardContent {
 }
 
 export const HASHTAG = "#cosensewrapped"
+
+export const CARD_CAPTION = "1年分の Cosense 振り返り"
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"]
 

@@ -54,6 +54,13 @@ export interface IncomingLinks {
   readonly from: readonly LinkingSource[]
 }
 
+// プロジェクトのいまの大きさ。ページ数はページ一覧の答えの総数、人数は参加しているプロジェクトの一覧に出ている数。
+// 読めなかったプロジェクトは null にする。0 にすると、空のプロジェクトと見分けられない。
+export interface ProjectSize {
+  readonly pages: number | null
+  readonly members: number | null
+}
+
 // アイコンの記法 [name.icon] が指すページ。プロジェクトと、小文字にして空白を _ にしたタイトルでつなぐ。
 export type IconKey = `${string}/${string}`
 
@@ -71,4 +78,5 @@ export interface WrappedInput {
   readonly displayNames: Readonly<Record<string, string>>
   // 引用する一行に出てくるアイコンの画像 (data: の URL)。取れなかったアイコンは入らず、名前の文字で出す。
   readonly iconImages: Readonly<Record<IconKey, string>>
+  readonly projectSizes: Readonly<Record<string, ProjectSize>>
 }

@@ -40,6 +40,7 @@ const input = (pages: SourcePage[], extra: Partial<WrappedInput> = {}): WrappedI
   userPages: [],
   displayNames: {},
   iconImages: {},
+  projectSizes: {},
   ...extra,
 })
 
@@ -70,6 +71,27 @@ describe("buildWrapped", () => {
     expect(data.charsByMonth[2]).toBe(12)
     expect(data.topics).toEqual([{ name: "リンク", kind: "link", count: 1 }])
     expect(data.totals.coauthors).toBe(1)
+  })
+
+  it("プロジェクトごとに、その年に書いた文字とページ、その年に作ったページ、いまのページ数と人数を出す", () => {
+    const data = buildWrapped(
+      input(
+        [
+          page({ title: "今年作った", lines: [line("今年作った", "2026-02-01T10:00:00"), line("abc", "2026-02-01T10:01:00")] }),
+          page({
+            title: "前からある",
+            created: tokyoUnixSeconds("2025-06-01T10:00:00"),
+            lines: [line("前からある", "2025-06-01T10:00:00"), line("de", "2026-03-01T10:00:00")],
+          }),
+          page({ project: "other-project", title: "よそ", lines: [line("よそ", "2026-04-01T10:00:00")] }),
+        ],
+        { projects: ["sample-project", "other-project"], projectSizes: { "sample-project": { pages: 120, members: 3 } } },
+      ),
+    )
+    expect(data.projects).toEqual([
+      { item: "sample-project", count: 5 + 3 + 2, pages: 2, pagesCreated: 1, projectPages: 120, members: 3 },
+      { item: "other-project", count: 2, pages: 1, pagesCreated: 1, projectPages: null, members: null },
+    ])
   })
 
   it("年の境目は指定したタイムゾーンで決める", () => {

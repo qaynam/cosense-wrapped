@@ -3,6 +3,81 @@ import { gsap } from "gsap"
 import { num } from "../slides/format"
 import { splitChars, typeIn } from "./typing"
 
+// 決まった並びの数。Math.random を使わないのは、録画するたびに同じ動きにしたいため。
+const noise = (index: number, salt: number): number => {
+  const value = Math.sin(index * 12.9898 + salt * 78.233) * 43_758.5453
+  return value - Math.floor(value)
+}
+
+interface LinkParts {
+  // 打つ文字の入れ物。選んだ色 (--sel, --sel-on) と、リンクの色への変わり具合 (--linked) をここに付ける。
+  readonly text: HTMLElement
+  readonly marks: readonly Element[]
+  // 括弧のあとのカーソルを出す要素。--blink が 1 のあいだ見える。
+  readonly caret: HTMLElement
+}
+
+interface LinkTimes {
+  // 最後の文字を打った時刻。
+  readonly typed: number
+  // 括弧で囲み、カーソルが閉じ括弧の右に出た時刻。
+  readonly caret: number
+}
+
+// Cosense でリンクを書くところ: 1 文字ずつ打ち、全部を選び、括弧で囲む。括弧が付くと、選んだ色が消えて文字がリンクの色になり、
+// カーソルが閉じ括弧の右に来る。カーソルを消すのは blinkOut。
+const typeLink = (
+  timeline: gsap.core.Timeline,
+  { text, marks, caret }: LinkParts,
+  at: number,
+  { every, salt }: { readonly every: number; readonly salt: number },
+): LinkTimes => {
+  const chars = splitChars(text)
+  const typed = typeIn(timeline, chars, at, { every, salt, linger: 0.3 })
+  const select = typed.end + 0.25
+  // 選ぶのは、Cosense で行の終わりから左へ選んでいくように、右から 1 文字ずつ広げる。
+  timeline.fromTo(
+    text,
+    { "--sel": 0, "--sel-on": 1 },
+    { "--sel": 1, duration: 0.3, ease: `steps(${Math.max(1, chars.length)})` },
+    select,
+  )
+  const wrap = select + 0.5
+  if (marks.length > 0) timeline.from(marks, { autoAlpha: 0, scale: 1.25, duration: 0.35, ease: "back.out(2)", stagger: 0.06 }, wrap)
+  timeline.to(text, { "--sel-on": 0, duration: 0.2, ease: "none" }, wrap)
+  timeline.fromTo(text, { "--linked": 0 }, { "--linked": 1, duration: 0.2, ease: "none" }, wrap)
+  timeline.set(caret, { "--blink": 1 }, wrap + 0.3)
+  return { typed: typed.end, caret: wrap + 0.3 }
+}
+
+// 点いているカーソルを、half 秒ごとに消す・点けるを times 回くり返してから消す。消えた時刻を返す。
+// 点けっぱなしにしないのは、書き終えた行からカーソルが離れたところに見せるため。
+const blinkOut = (timeline: gsap.core.Timeline, caret: HTMLElement, at: number, times = 3, half = 0.42): number => {
+  for (let index = 0; index < times; index++) {
+    timeline.set(caret, { "--blink": 0 }, at + half * (index * 2 + 1))
+    if (index + 1 < times) timeline.set(caret, { "--blink": 1 }, at + half * (index * 2 + 2))
+  }
+  return at + half * (times * 2 - 1)
+}
+
+// 0 ちょうどに置かないのは、逆に流して 0 に戻ったときに、置いた値が確実に元へ戻るようにするため。
+const FIRST_FRAME = 0.001
+
+// 表紙と画像の画面の年のリンク。prefix は class の頭 (intro-br, share-text など)。
+const linkIn = (section: HTMLElement, prefix: string): LinkParts | null => {
+  const text = section.querySelector<HTMLElement>(`.${prefix}-text`)
+  const caret = section.querySelector<HTMLElement>(`.${prefix}-caret`)
+  if (text === null || caret === null) return null
+  return { text, marks: [...section.querySelectorAll(`.${prefix}-br`)], caret }
+}
+
+// 見出しのリンクを順に打つための覚え。打つカーソルは 1 つなので、次のリンクは前のリンクを囲み終えてから打ち始める。
+interface Typist {
+  free: number
+  last: { readonly parts: LinkParts; readonly caretAt: number } | null
+  readonly links: LinkParts[]
+}
+
 // 次に出すまでの間 (返り値の差) を空けているのは、要素が一度に出てきて急いでいるように見えないようにするため。
 // order は、同じ画面の中で何番目の演出か。打ち込む行の速さを、行ごとに変えるのに使う。
 const addMotion = (
@@ -11,6 +86,7 @@ const addMotion = (
   at: number,
   handed: ReadonlySet<Element>,
   order: number,
+  typist: Typist,
 ): number => {
   switch (element.dataset.a) {
     case "rise":
@@ -23,14 +99,17 @@ const addMotion = (
       if (!handed.has(element)) timeline.from(element, { y: 60, rotate: gsap.utils.random(-6, 6), autoAlpha: 0 }, at)
       return at + 0.08
     case "bracket": {
-      const part = (name: string): Element[] =>
-        [...element.querySelectorAll(`:scope > .${name}`)].filter((mark) => !handed.has(mark))
-      const enter = (targets: Element[], vars: gsap.TweenVars, when: number): void => {
-        if (targets.length > 0) timeline.from(targets, vars, when)
-      }
-      enter(part("br-text"), { y: 20, autoAlpha: 0 }, at)
-      enter(part("br-open"), { x: -40, autoAlpha: 0 }, at + 0.12)
-      enter(part("br-close"), { x: 40, autoAlpha: 0 }, at + 0.12)
+      // 数字のリールを囲む括弧は、前の画面 (表紙) から運ばれてくる。回し方は spinReels。
+      if (element.querySelector("[data-reel]") !== null) return at
+      const text = element.querySelector<HTMLElement>(":scope > .br-text")
+      if (text === null) return at
+      const parts = { text, marks: [...element.querySelectorAll(":scope > .br-mark")], caret: element }
+      const start = Math.max(at, typist.free)
+      if (typist.last !== null) timeline.set(typist.last.parts.caret, { "--blink": 0 }, start)
+      const caretAt = typeLink(timeline, parts, start, { every: 0.06 + noise(order, 5) * 0.03, salt: order }).caret
+      typist.free = caretAt + 0.15
+      typist.last = { parts, caretAt }
+      typist.links.push(parts)
       return at + 0.2
     }
     case "grow-y":
@@ -97,18 +176,30 @@ const spinReels = (timeline: gsap.core.Timeline, reels: HTMLElement, at: number)
   return end
 }
 
+// リンクを書き終えてカーソルが離れたあと: 括弧を畳んで下線にし、文字を見出しの色に戻す。
+// 表紙の年がリンクの色から黒に戻るのとそろえ、下線だけでリンクだと分かるようにする。
+const settleLinks = (timeline: gsap.core.Timeline, links: readonly LinkParts[], at: number): void => {
+  if (links.length === 0) return
+  timeline.to(links.flatMap((link) => link.marks), { maxWidth: 0, duration: 0.6, ease: "power2.inOut" }, at)
+  timeline.to(links.map((link) => link.caret), { "--view": 1, duration: 0.6, ease: "power2.inOut" }, at)
+  timeline.to(links.map((link) => link.text), { "--linked": 0, duration: 1, ease: "power1.inOut" }, at)
+}
+
 // 画面が入ってくるときに 1 度だけ流す。スクロールの量に合わせて進めない (scrub にしない) のは、
 // 指を止めたところで演出が途中のまま止まり、画面を下っている感じが出るため。
 // handed は、前の画面から切り替えが運んでくる要素。ここで動かすと、運ばれてきたものと二重に出てくる。
 export const buildTimeline = (section: HTMLElement, handed: readonly Element[] = []): gsap.core.Timeline => {
   const timeline = gsap.timeline({ paused: true, defaults: { ease: "power2.out", duration: 0.95 } })
   const skip = new Set(handed)
+  const typist: Typist = { free: 0, last: null, links: [] }
   let at = 0
   for (const [order, element] of [...section.querySelectorAll<HTMLElement>("[data-a]")].entries()) {
-    at = addMotion(timeline, element, at, skip, order)
+    at = addMotion(timeline, element, at, skip, order, typist)
   }
 
+  // 打ち込むリンクの中の数は数え上げない。打つ文字を数で書き換えると、1 文字ずつの箱が消える。
   for (const element of section.querySelectorAll<HTMLElement>("[data-count]")) {
+    if (typist.links.some((link) => link.text.contains(element))) continue
     const target = Number(element.dataset.count)
     const counted = { value: 0 }
     timeline.to(
@@ -125,78 +216,85 @@ export const buildTimeline = (section: HTMLElement, handed: readonly Element[] =
     )
   }
 
-  let stopped = 0
-  for (const reels of section.querySelectorAll<HTMLElement>("[data-reel]")) stopped = Math.max(stopped, spinReels(timeline, reels, 0.1))
+  if (typist.last !== null) {
+    const off = blinkOut(timeline, typist.last.parts.caret, typist.last.caretAt, 2)
+    settleLinks(timeline, typist.links, off + 0.15)
+  }
 
-  // 括弧の透明度は変えず、幅だけを畳む。透明度は、括弧を前の画面から運んでくる切り替え (handoff.ts) が使う。
-  const brackets = section.querySelectorAll<HTMLElement>(".br")
-  if (brackets.length > 0) {
-    const end = Math.max(at, 1.2, stopped) + 0.3
-    timeline.to(section.querySelectorAll(".br-mark"), { maxWidth: 0, duration: 0.6, ease: "power2.inOut" }, end)
-    timeline.to(brackets, { "--view": 1, duration: 0.6, ease: "power2.inOut" }, end)
+  // 数字のリールは、止まるまでカーソルを点けたままにし、止まってから点滅させて消し、括弧を畳む。
+  for (const reels of section.querySelectorAll<HTMLElement>("[data-reel]")) {
+    const stopped = spinReels(timeline, reels, 0.1)
+    const link = reels.closest<HTMLElement>(".br")
+    if (link === null) continue
+    timeline.set(link, { "--blink": 1 }, FIRST_FRAME)
+    const off = blinkOut(timeline, link, stopped + 0.1, 2)
+    timeline.to(link.querySelectorAll(":scope > .br-mark"), { maxWidth: 0, duration: 0.6, ease: "power2.inOut" }, off + 0.15)
+    timeline.to(link, { "--view": 1, duration: 0.6, ease: "power2.inOut" }, off + 0.15)
+  }
+
+  const year = linkIn(section, "share")
+  if (year !== null) {
+    const caretAt = typeLink(timeline, year, 0.35, { every: 0.2, salt: 11 }).caret
+    timeline.to(year.text, { "--linked": 0, duration: 1.2, ease: "power1.inOut" }, blinkOut(timeline, year.caret, caretAt, 3) + 0.15)
   }
   return timeline
 }
 
-// 決まった並びの数。Math.random を使わないのは、録画するたびに同じ動きにしたいため。
-const noise = (index: number, salt: number): number => {
-  const value = Math.sin(index * 12.9898 + salt * 78.233) * 43_758.5453
-  return value - Math.floor(value)
-}
-
-// ページのカードを、画面の外から 1 枚ずつ寄せる。来る向きは、画面の真ん中からそのカードへ向かう向きを少しずらしたもの。
-const gatherTiles = (timeline: gsap.core.Timeline, section: HTMLElement): void => {
+// ページのカードを、画面の外から渦を巻くように寄せて、年のまわりを囲ませる。どのカードも同じ向きに回りながら近づく。
+// 道筋は点を細かく打って近似する (キーフレームの配列は、最初の値を始まりの位置として扱う)。
+const gatherTiles = (timeline: gsap.core.Timeline, section: HTMLElement, at: number): number => {
   const view = { width: window.innerWidth, height: window.innerHeight }
-  const far = Math.hypot(view.width, view.height) * 0.75
+  const reach = Math.hypot(view.width, view.height) * 0.55
+  const steps = 24
+  let end = at
   for (const [index, tile] of [...section.querySelectorAll<HTMLElement>(".float-tile")].entries()) {
     const box = tile.getBoundingClientRect()
-    const toward = Math.atan2(box.top + box.height / 2 - view.height / 2, box.left + box.width / 2 - view.width / 2)
-    const angle = toward + (noise(index, 1) - 0.5) * 1.1
-    timeline.from(
+    const dx = box.left + box.width / 2 - view.width / 2
+    const dy = box.top + box.height / 2 - view.height / 2
+    const radius = Math.hypot(dx, dy)
+    const angle = Math.atan2(dy, dx)
+    const swirl = 1.2 + noise(index, 1) * 0.7
+    const extra = reach * (0.85 + noise(index, 2) * 0.4)
+    const tilt = (noise(index, 3) - 0.5) * 50
+    const path = Array.from({ length: steps + 1 }, (_, step) => {
+      const left = 1 - step / steps
+      const r = radius + extra * left
+      const a = angle - swirl * left
+      return { x: Math.cos(a) * r - dx, y: Math.sin(a) * r - dy, rotation: tilt * left }
+    })
+    const begin = at + noise(index, 4) * 0.6
+    const duration = 2.4 + noise(index, 6) * 1
+    timeline.set(tile, { x: path[0]!.x, y: path[0]!.y, rotation: path[0]!.rotation, immediateRender: true }, 0)
+    timeline.to(
       tile,
       {
-        x: Math.cos(angle) * far,
-        y: Math.sin(angle) * far,
-        rotation: (noise(index, 2) - 0.5) * 70,
-        duration: 1.1 + noise(index, 3) * 1.1,
-        ease: "power3.out",
+        keyframes: {
+          x: path.map((point) => point.x),
+          y: path.map((point) => point.y),
+          rotation: path.map((point) => point.rotation),
+          easeEach: "none",
+        },
+        duration,
+        ease: "power2.out",
       },
-      noise(index, 4) * 0.7,
+      begin,
     )
+    end = Math.max(end, begin + duration)
   }
+  return end
 }
 
-// 年を Cosense で打ってリンクにするところ: 1 文字ずつ打ち、全部を選び、括弧で囲む。
-// 括弧が付くと、選んでいた色が消えて、文字がリンクの色になる。終わる時刻を返す。
-const typeYear = (timeline: gsap.core.Timeline, section: HTMLElement, at: number): number => {
-  const chars = [...section.querySelectorAll<HTMLElement>(".intro-ch")]
-  const selection = section.querySelector<HTMLElement>(".intro-sel")
-  const caret = section.querySelector<HTMLElement>(".intro-caret")
-  const text = section.querySelector<HTMLElement>(".intro-text")
-  const typed = typeIn(timeline, chars, at, { every: 0.16, salt: 3, linger: 0.3 })
-  const select = typed.end + 0.3
-  if (selection !== null) {
-    timeline.fromTo(
-      selection,
-      { scaleX: 0, autoAlpha: 1 },
-      { scaleX: 1, duration: 0.32, ease: `steps(${Math.max(1, chars.length)})`, transformOrigin: "100% 50%" },
-      select,
-    )
-  }
-  const wrap = select + 0.6
-  timeline.from(section.querySelectorAll(".intro-br"), { autoAlpha: 0, scale: 1.25, duration: 0.35, ease: "back.out(2)", stagger: 0.06 }, wrap)
-  if (selection !== null) timeline.to(selection, { autoAlpha: 0, duration: 0.2, ease: "none" }, wrap)
-  if (text !== null) timeline.fromTo(text, { "--linked": 0 }, { "--linked": 1, duration: 0.2, ease: "none" }, wrap)
-  // 括弧を付けたあとのカーソルは、閉じ括弧の右で点滅させる。
-  if (caret !== null) timeline.from(caret, { autoAlpha: 0, duration: 0.001 }, wrap + 0.3)
-  return wrap + 0.35
-}
-
+// 表紙: 年をゆっくり打ってリンクにする。打ち終わるころにページのカードが寄ってきて囲む。
+// カーソルは何回か点滅して消え、そのあと年はリンクの色から黒へゆっくり戻る。
 export const buildIntro = (section: HTMLElement): gsap.core.Timeline => {
   const timeline = gsap.timeline({ paused: true, defaults: { ease: "power2.out" } })
-  gatherTiles(timeline, section)
   timeline.from(section.querySelector(".intro-who"), { y: 22, autoAlpha: 0, duration: 0.9 }, 0.3)
-  const typed = typeYear(timeline, section, 0.75)
-  timeline.from(section.querySelectorAll(".intro-lede, .scroll-hint"), { y: 16, autoAlpha: 0, duration: 0.9, stagger: 0.14 }, typed - 0.2)
+  const year = linkIn(section, "intro")
+  if (year === null) return timeline
+  const times = typeLink(timeline, year, 0.7, { every: 0.26, salt: 3 })
+  gatherTiles(timeline, section, times.typed - 0.2)
+  timeline.from(section.querySelectorAll(".intro-lede, .scroll-hint"), { y: 16, autoAlpha: 0, duration: 0.9, stagger: 0.14 }, times.caret - 0.1)
+  const off = blinkOut(timeline, year.caret, times.caret, 3)
+  timeline.to(year.text, { "--linked": 0, duration: 1.4, ease: "power1.inOut" }, off + 0.15)
   return timeline
 }

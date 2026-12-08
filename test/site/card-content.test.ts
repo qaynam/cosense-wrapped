@@ -5,6 +5,7 @@ import {
   cardContent,
   cardFileName,
   DEFAULT_CARD_OPTIONS,
+  formatFor,
   shareText,
   xIntentUrl,
 } from "../../site/src/scripts/share/card-content.js"
@@ -91,5 +92,16 @@ describe("カードの大きさとファイル名", () => {
     expect(CARD_SIZES.portrait).toEqual({ width: 1080, height: 1920 })
     expect(cardFileName(2026, "landscape")).toBe("cosense-wrapped-2026.png")
     expect(cardFileName(2026, "portrait")).toBe("cosense-wrapped-2026-story.png")
+  })
+})
+
+describe("formatFor", () => {
+  it("横長の画面では横の画像、縦長の画面では縦の画像を選ぶ", () => {
+    expect(formatFor(1440, 900)).toBe("landscape")
+    expect(formatFor(390, 844)).toBe("portrait")
+  })
+
+  it("正方形の画面では横の画像を選ぶ", () => {
+    expect(formatFor(800, 800)).toBe("landscape")
   })
 })

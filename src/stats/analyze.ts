@@ -432,6 +432,7 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
   const newPages = input.pages
     .filter((page) => page.creatorId === me.id && localDate(page.created, timeZone).year === year)
     .toSorted((a, b) => b.created - a.created)
+  const createdByProject = tally(newPages, (page) => page.project)
 
   return {
     version: 1,
@@ -491,6 +492,9 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
       item: project,
       count,
       pages: pagesByProject.get(project) ?? 0,
+      pagesCreated: createdByProject.get(project) ?? 0,
+      projectPages: input.projectSizes[project]?.pages ?? null,
+      members: input.projectSizes[project]?.members ?? null,
     })),
     coauthors: topEntries(coauthorPages, 5).map(([id, count]) => ({ item: input.displayNames[id] ?? "someone", count })),
     notation: countNotation(myLines),

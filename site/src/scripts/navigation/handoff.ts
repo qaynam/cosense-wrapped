@@ -211,45 +211,6 @@ const bracketsIn = (section: HTMLElement): Brackets | null => {
   return open === null || text === null || close === null ? null : { open, close, text }
 }
 
-// 畳まれた括弧は幅が 0 なので、リンクの文字の両端から出てくるように置く。
-const bracketStart = (marks: Brackets, side: "open" | "close", width: number, size: number) => {
-  const mark = boxOf(marks[side])
-  if (mark.width > 1) return { x: mark.left + (mark.width - width) / 2, y: center(mark).y - size / 2, folded: false }
-  const text = boxOf(marks.text)
-  return { x: side === "open" ? text.left - width : text.right, y: center(text).y - size / 2, folded: true }
-}
-
-const bracketEnd = (mark: HTMLElement, section: HTMLElement, width: number, size: number) => {
-  const box = boxOf(mark)
-  const endSize = fontPx(mark, section)
-  return { x: box.left + (box.width - (width * endSize) / size) / 2, y: center(box).y - endSize / 2, size: endSize }
-}
-
-// 前の見出しを囲んでいた括弧を、次の見出しの括弧の位置まで運ぶ。運んだ括弧は handed として返す。
-const carryBrackets = (timeline: gsap.core.Timeline, { from, to, layer }: Stage, at: number, duration: number): Element[] => {
-  const source = bracketsIn(from)
-  const target = bracketsIn(to)
-  if (source === null || target === null || target.open.classList.contains("intro-br")) return []
-  return (["open", "close"] as const).map((side) => {
-    const ghost = glyph(layer, side === "open" ? "[" : "]", source[side], from)
-    const start = bracketStart(source, side, ghost.width, ghost.size)
-    const end = bracketEnd(target[side], to, ghost.width, ghost.size)
-    gsap.set(ghost.element, { x: start.x, y: start.y, scale: 1, autoAlpha: start.folded ? 0 : 1 })
-    timeline.set(source[side], { autoAlpha: 0 }, FIRST)
-    timeline.set(target[side], { autoAlpha: 0 }, FIRST)
-    if (start.folded) timeline.to(ghost.element, { autoAlpha: 1, duration: 0.18, ease: "none" }, at)
-    timeline.to(ghost.element, { x: end.x, duration, ease: SETTLE }, at)
-    timeline.to(
-      ghost.element,
-      { y: end.y, scale: end.size / ghost.size, color: colorOf(target[side]), duration, ease: "power2.inOut" },
-      at,
-    )
-    timeline.set(target[side], { autoAlpha: 1 }, at + duration)
-    timeline.set(ghost.element, { autoAlpha: 0 }, at + duration)
-    return target[side]
-  })
-}
-
 // 数を 1 つ動かし、その値から形を書き直す。最初の形はすぐに書くので、次の画面が一瞬だけ全部見えることはない。
 const drive = (
   timeline: gsap.core.Timeline,
@@ -321,15 +282,14 @@ const morph = (
 }
 
 // 次の画面が下から上がってきて、前の画面に重なる。組を決めていないときにも使う。
-const sheet = (stage: Stage): Handoff => {
-  const { from, to } = stage
+// 見出しの括弧は運ばない。次の画面の見出しは、リンクの文字を打ってから括弧で囲む (motion.ts の typeLink)。
+const sheet = ({ from, to }: Stage): Handoff => {
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2, boxShadow: "0 -24px 60px rgb(0 0 0 / 22%)" }, 0)
   timeline.fromTo(to, { yPercent: 100 }, { yPercent: 0, duration: 1.1, ease: SETTLE, immediateRender: false }, 0)
   timeline.to(from, { yPercent: -18, duration: 1.1, ease: SETTLE }, 0)
   timeline.to(contentOf(from), { autoAlpha: 0.2, duration: 0.6, ease: "power1.out" }, 0)
-  const handed = carryBrackets(timeline, stage, 0.02, 1)
-  return { timeline, handed, buildAt: 0.35 }
+  return { timeline, handed: [], buildAt: 0.35 }
 }
 
 // 最初の画面 → 書いた文字: 年を囲む括弧は、次の画面の数字を囲む位置へまっすぐ運ぶ (寄ってから広がる、のように行き来させない)。
@@ -513,8 +473,7 @@ const tilesToCells: Make = (stage) => {
 }
 
 // 書いた日 → 月と曜日: 12 か月の柱が、左の月から順に下から伸びて、次の画面になる。
-const monthColumns: Make = (stage) => {
-  const { to, view } = stage
+const monthColumns: Make = ({ to, view }) => {
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
   drive(
@@ -524,8 +483,7 @@ const monthColumns: Make = (stage) => {
     (t) => clip(to, columns(Array.from({ length: 12 }, (_, month) => settle(clamp01((t - month * 0.04) / 0.7))), view)),
     "none",
   )
-  const handed = carryBrackets(timeline, stage, 0.05, 1)
-  return { timeline, handed, buildAt: 0.45 }
+  return { timeline, handed: [], buildAt: 0.45 }
 }
 
 // 月と曜日 → 時刻: 一番長かった月の棒が丸まって時計の輪になる。時間帯の棒は、そこから弾むように伸びる (motion.ts の sprout)。
@@ -556,8 +514,7 @@ const barToRing: Make = ({ from, to, layer, view }) => {
 }
 
 // 時刻 → 話題: 時計の目盛りが画面の端まで伸び、太くなってすき間を埋め、次の画面になる。
-const spokesToRays: Make = (stage) => {
-  const { from, to } = stage
+const spokesToRays: Make = ({ from, to }) => {
   const ring = from.querySelector(".clock circle")
   if (ring === null) return null
   const middle = center(boxOf(ring))
@@ -565,9 +522,8 @@ const spokesToRays: Make = (stage) => {
   timeline.set(to, { zIndex: 2 }, 0)
   // 細い筋から始めるのは、押してすぐに目盛りの延長が見えるようにするため。
   drive(timeline, 0, 1.15, (t) => mask(to, rays(lerp(0.8, 15, t), middle)), "power2.in")
-  const handed = carryBrackets(timeline, stage, 0.05, 1)
   timeline.to(contentOf(from), { autoAlpha: 0, duration: 0.5, ease: "power1.in" }, 0.45)
-  return { timeline, handed, buildAt: 0.45 }
+  return { timeline, handed: [], buildAt: 0.45 }
 }
 
 // 話題 → リンク: 話題の札が飛んで、つながりの図の点になる。点のところから次の画面の色がにじんで広がる。
@@ -596,8 +552,7 @@ const chipsToNodes: Make = (stage) => {
 }
 
 // リンク → 読まれた: 真ん中のページのカードが、次の画面の見出しのページ名に縮んで重なる。次の画面は右から入る。
-const cardToHeadline: Make = (stage) => {
-  const { from, to, layer } = stage
+const cardToHeadline: Make = ({ from, to, layer }) => {
   const card = first(from, ".graph-center")
   const headline = first(to, ".headline")
   if (card === null || headline === null) return null
@@ -615,8 +570,7 @@ const cardToHeadline: Make = (stage) => {
     boxShadow: "rgba(0, 0, 0, 0) 0px 0px 0px 0px",
   })
   timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.35, ease: "none" }, 0.7)
-  const handed = carryBrackets(timeline, stage, 0.05, 1)
-  return { timeline, handed, buildAt: 0.3 }
+  return { timeline, handed: [], buildAt: 0.3 }
 }
 
 // 読まれた → 議論: 読まれたページの一覧の文字が、後ろから 1 文字ずつ消える。そのあと、次の画面の一覧の文字が、
@@ -793,29 +747,54 @@ const closeBrackets: Make = (stage) => {
   return { timeline, handed: [], buildAt: 0.5 }
 }
 
-// まとめ → 画像: まとめのカードが、保存する画像の見本の大きさまで形を変える。
-const cardToCanvas: Make = ({ from, to, layer }) => {
+// まとめ → 画像: まとめの白いカードが横に割れて、画像の画面の数字のカードになる。
+// 地はどちらも同じ青なので、地の色は変えない。カードの文字は割れる前に消し、数字のカードの中身は着いてから出す。
+const cardToTiles: Make = ({ from, to, layer }) => {
   const card = first(from, ".summary")
-  const canvas = first(to, ".share-preview canvas")
-  const figure = canvas?.closest("figure")
-  if (card === null || canvas === null || figure === null || figure === undefined) return null
+  const tiles = shown(to, ".share-stat")
+  if (card === null || tiles.length === 0) return null
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
-  timeline.fromTo(to, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6, ease: "power1.out", immediateRender: false }, 0.1)
+  const start = boxOf(card)
+  const style = getComputedStyle(card)
+  const slice = start.height / tiles.length
+  // 割れた片を先に置き、その上にカードの写しを重ねる。写しを消すと、同じ白の片が同じ場所に残って見える。
+  const pieces = tiles.map((tile, index) => {
+    const end = boxOf(tile)
+    const tileStyle = getComputedStyle(tile)
+    const piece = block(
+      layer,
+      { left: start.left, top: start.top + index * slice, width: start.width, height: slice + 1 },
+      `background:${style.backgroundColor};box-sizing:border-box;border-top:0 solid ${tileStyle.borderTopColor}`,
+    )
+    const at = 0.18 + index * 0.035
+    timeline.to(
+      piece,
+      {
+        left: end.left,
+        top: end.top,
+        width: end.width,
+        height: end.height,
+        borderRadius: tileStyle.borderRadius,
+        borderTopWidth: tileStyle.borderTopWidth,
+        boxShadow: tileStyle.boxShadow,
+        duration: 0.85,
+        ease: SETTLE,
+      },
+      at,
+    )
+    return piece
+  })
   const ghost = copy(layer, card, from, { frame: true })
   timeline.set(card, { autoAlpha: 0 }, FIRST)
-  // 保存する画像の地はリンクの青なので、白いカードを青に変えながら運び、画像に重ねて消す。
-  const ground = getComputedStyle(to).getPropertyValue("--link").trim() || backgroundOf(to)
-  morph(timeline, ghost, boxOf(canvas), 0.02, {
-    duration: 1,
-    borderRadius: 8,
-    backgroundColor: ground,
-    boxShadow: "rgba(0, 0, 0, 0.45) 0px 18px 50px 0px",
-  })
-  timeline.set(figure, { autoAlpha: 0 }, FIRST)
-  timeline.to(figure, { autoAlpha: 1, duration: 0.3, ease: "none" }, 0.8)
-  timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.3, ease: "none" }, 0.85)
-  return { timeline, handed: [figure], buildAt: 0.4 }
+  timeline.to(ghost.face, { autoAlpha: 0, duration: 0.16, ease: "power1.out" }, 0)
+  timeline.set(ghost.holder, { autoAlpha: 0 }, 0.18)
+  timeline.set(tiles, { autoAlpha: 0 }, FIRST)
+  timeline.to(tiles, { autoAlpha: 1, duration: 0.2, ease: "none", stagger: 0.035 }, 0.95)
+  timeline.set(pieces, { autoAlpha: 0 }, 0.95 + 0.035 * tiles.length + 0.2)
+  const shapes = to.querySelector(".share-shapes")
+  if (shapes !== null) timeline.fromTo(shapes, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.8, ease: "power1.out", immediateRender: false }, 0.2)
+  return { timeline, handed: tiles, buildAt: 0.3 }
 }
 
 const PAIRS: Readonly<Record<string, Make>> = {
@@ -833,7 +812,7 @@ const PAIRS: Readonly<Record<string, Make>> = {
   "notation>lines": cardsToCards,
   "lines>people": cardsToFaces,
   "people>summary": closeBrackets,
-  "summary>share": cardToCanvas,
+  "summary>share": cardToTiles,
 }
 
 // 組を決めていない 2 枚 (画面が省かれて隣り合ったときや、最初に戻るとき) は、括弧を運んで下から重ねる。

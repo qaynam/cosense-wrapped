@@ -7,6 +7,7 @@ import {
   cardContent,
   cardFileName,
   DEFAULT_CARD_OPTIONS,
+  formatFor,
   shareText,
   xIntentUrl,
 } from "./card-content"
@@ -36,8 +37,9 @@ const toBlob = (canvas: HTMLCanvasElement): Promise<Blob | null> =>
 
 // 「保存」をボタンにせず <a download> にしておくのは、押した瞬間に書き出しを待たずに保存させるため。
 // 押してから canvas を書き出すと、ブラウザによっては利用者の操作から外れたとみなされ、保存を止められる。
+// 画像の形は、選ぶところを開くたびに画面の形から選び直す。自分で選んだあとは、その形を変えない。
 export const setupShare = async (root: HTMLElement, data: WrappedData): Promise<void> => {
-  const panel = root.querySelector<HTMLElement>("[data-share]")
+  const panel = root.querySelector<HTMLDetailsElement>("details[data-share]")
   const canvas = panel?.querySelector<HTMLCanvasElement>("[data-card]")
   const save = panel?.querySelector<HTMLAnchorElement>("[data-save]")
   const post = panel?.querySelector<HTMLAnchorElement>("[data-post]")
@@ -70,11 +72,37 @@ export const setupShare = async (root: HTMLElement, data: WrappedData): Promise<
     nativeShare.hidden = !(navigator.canShare?.({ files: [current.file] }) ?? false)
   }
 
-  panel.addEventListener("change", () => void render())
+  let chosen = false
+  const fitFormat = (): void => {
+    if (chosen) return
+    const format = formatFor(window.innerWidth, window.innerHeight)
+    const radio = panel.querySelector<HTMLInputElement>(`input[name="card-format"][value="${format}"]`)
+    if (radio !== null) radio.checked = true
+  }
+
+  panel.addEventListener("change", (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.name === "card-format") chosen = true
+    void render()
+  })
+  panel.addEventListener("toggle", () => {
+    if (!panel.open) return
+    fitFormat()
+    void render()
+  })
+  let resized = 0
+  window.addEventListener("resize", () => {
+    window.clearTimeout(resized)
+    resized = window.setTimeout(() => {
+      if (!panel.open || chosen) return
+      fitFormat()
+      void render()
+    }, 200)
+  })
   nativeShare.addEventListener("click", () => {
     if (current === null) return
     // 共有シートを閉じただけでも reject になるので、失敗として扱わない。
     navigator.share({ files: [current.file], text }).catch(() => undefined)
   })
+  fitFormat()
   await render()
 }

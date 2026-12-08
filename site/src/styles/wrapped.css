@@ -115,10 +115,6 @@ body {
   text-wrap: balance;
 }
 
-.headline-link .br-text {
-  color: var(--link);
-}
-
 /* ページのタイトルは長いことがあるので、見出しのリンクは折り返し、長ければ小さくする。 */
 .headline-link .br {
   max-width: 100%;
@@ -236,16 +232,17 @@ body {
   height: 0.78em;
   margin-left: 0.03em;
   background: var(--br);
-  opacity: calc(1 - var(--view));
-  animation: caret 1.06s steps(1) infinite;
+  opacity: calc(var(--blink) * (1 - var(--view)));
 }
 
 /*
- * 数字を包む Cosense のリンクの記法。編集中の行のように括弧とカーソルが見えていて、
- * main.ts が --view を 1 にすると括弧が畳まれ、下線の付いたリンクの見た目になる。
+ * 見出しの中の Cosense のリンクの記法。演出 (motion.ts) が、文字を打ち (.ch)、選び (--sel)、括弧で囲んでリンクの色にし (--linked)、
+ * カーソルを点滅させて消し (--blink)、括弧を畳んで下線の付いた見た目にする (--view)。
+ * 何も動かさないときの値は、畳み終えた見た目にしておく。演出を流さないとき (動きを減らす設定) も読めるようにするため。
  */
 .br {
   --view: 0;
+  --blink: 0;
   display: inline-flex;
   align-items: baseline;
   white-space: nowrap;
@@ -269,8 +266,25 @@ body {
 }
 
 .br-text {
+  --linked: 0;
+  --type-caret: var(--br);
+  position: relative;
+  isolation: isolate;
   padding-bottom: 0.03em;
+  color: color-mix(in srgb, var(--br) calc(var(--linked) * 100%), currentColor);
   background: linear-gradient(var(--br), var(--br)) 0 100% / calc(var(--view) * 100%) 0.07em no-repeat;
+}
+
+/* 打った文字を選んだところの色。右の端から左へ広がる。 */
+.br-text::before {
+  content: "";
+  position: absolute;
+  inset: 0.08em -0.02em 0.06em;
+  z-index: -1;
+  background: color-mix(in srgb, var(--br) 30%, transparent);
+  opacity: var(--sel-on, 0);
+  transform: scaleX(var(--sel, 0));
+  transform-origin: 100% 50%;
 }
 
 .br::after {
@@ -281,8 +295,7 @@ body {
   height: 0.85em;
   margin-left: 0.04em;
   background: var(--br);
-  opacity: calc(1 - var(--view));
-  animation: caret 1.06s steps(1) infinite;
+  opacity: calc(var(--blink) * (1 - var(--view)));
 }
 
 @keyframes caret {
@@ -406,23 +419,24 @@ body {
   font-weight: 300;
 }
 
-/* 打った年は、括弧が付くとリンクの色になる。--linked は表紙の演出 (motion.ts) が 0 から 1 にする。 */
+/* 打った年は、括弧が付くとリンクの色になり、カーソルが消えると黒に戻る。--linked は表紙の演出 (motion.ts) が動かす。 */
 .intro-text {
-  --linked: 1;
+  --linked: 0;
   --type-caret: var(--link);
   position: relative;
   isolation: isolate;
   color: color-mix(in srgb, var(--link) calc(var(--linked) * 100%), var(--ink));
 }
 
-/* 打った年を選んだところの色。Cosense で文字を選んだときの薄い青。 */
+/* 打った年を選んだところの色。Cosense で文字を選んだときの薄い青。右の端から左へ広がる (--sel)。 */
 .intro-sel {
   position: absolute;
   inset: 0.1em -0.02em 0.04em;
   z-index: -1;
   background: rgb(61 114 245 / 24%);
-  opacity: 0;
-  visibility: hidden;
+  opacity: var(--sel-on, 0);
+  transform: scaleX(var(--sel, 0));
+  transform-origin: 100% 50%;
 }
 
 /* 括弧を付けたあとのカーソル。右の余白を同じだけ削って、年の行が真ん中からずれないようにする。 */
@@ -433,7 +447,7 @@ body {
   margin: 0 calc(-0.04em - max(3px, 0.04em)) 0 0.04em;
   vertical-align: 0.02em;
   background: var(--link);
-  animation: caret 1.06s steps(1) infinite;
+  opacity: var(--blink, 0);
 }
 
 .intro-lede {
@@ -1015,6 +1029,17 @@ body {
     var(--paper);
   border-radius: 4px;
   box-shadow: 0 6px 16px rgb(0 0 0 / 18%);
+  animation: bob calc(3.8s + var(--n, 0) * 0.31s) ease-in-out calc(var(--n, 0) * -0.83s) infinite alternate;
+}
+
+/* まわりのページも、止めずにうっすら揺らす。真ん中のページへの線の端はカードの下に隠れる程度の幅にする。 */
+@keyframes bob {
+  from {
+    translate: -2px -4px;
+  }
+  to {
+    translate: 3px 4px;
+  }
 }
 
 /* 名前の分かるまわりのページは、題のところにページ名を薄く出す。本文の行の印は下に寄せる。 */
@@ -1490,6 +1515,13 @@ body {
   flex-direction: column;
 }
 
+/* 順位の数字をカードの題の左端にそろえる。 */
+.n-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* 記法の表と高さをそろえたカードの中で、上に詰めずに散らす。詰めると下半分が空く。 */
 .indents {
   display: flex;
@@ -1503,7 +1535,7 @@ body {
 
 .n-rows li {
   display: grid;
-  grid-template-columns: minmax(8.5em, auto) 1fr auto;
+  grid-template-columns: 2em minmax(8.5em, auto) 1fr auto;
   gap: 12px;
   align-items: center;
   padding: 6px 0;
@@ -1515,6 +1547,13 @@ body {
   font-size: 1.2rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+.n-rank {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 75%;
+  color: var(--ink-soft);
 }
 
 .n-label {
@@ -1740,33 +1779,30 @@ body {
 /* ---------- まとめ ---------- */
 
 /*
- * Cosense のページを、白いカードに収めず、画面いっぱいの青の上にそのまま大きく書く。
+ * 1 年を、白いカードに書いた Cosense のページの形でまとめる。地は Cosense の青。
  * 行の左の縦の線はテロメア (Cosense で、行が新しく書かれたことを示す線)。行を打ち始めると出る (--fresh)。
  */
 .summary {
-  --page-pad: clamp(22px, 3.4vw, 56px);
-  max-width: 1000px;
+  --page-pad: clamp(28px, 3.6vw, 48px);
+  max-width: 760px;
   margin: 0 auto;
-  padding: 0 0 0 var(--page-pad);
-  color: var(--paper);
-  background: transparent;
-  box-shadow: none;
+  padding: clamp(20px, 3vw, 36px) clamp(20px, 3.4vw, 44px) clamp(22px, 3.2vw, 38px) var(--page-pad);
 }
 
 .summary .card-title {
   position: relative;
   margin-bottom: 0.5em;
   font-family: var(--font-display);
-  font-size: clamp(1.9rem, 5.6vw, 4.2rem);
+  font-size: clamp(1.6rem, 4.2vw, 3rem);
   line-height: 1.15;
 }
 
 .summary-lines {
   display: grid;
-  gap: 0.32em;
+  gap: 0.3em;
   margin: 0;
   padding: 0;
-  font-size: clamp(1.08rem, 2.7vw, 2rem);
+  font-size: clamp(1rem, 2.2vw, 1.55rem);
   list-style: none;
 }
 
@@ -1782,7 +1818,7 @@ body {
   left: calc(0.3em + var(--indent) * 1.4em);
   width: 0.26em;
   height: 0.26em;
-  background: var(--paper);
+  background: var(--ink);
   border-radius: 50%;
   opacity: var(--fresh, 1);
 }
@@ -1793,69 +1829,280 @@ body {
   position: absolute;
   top: 0.12em;
   bottom: 0.08em;
-  left: calc(-1 * var(--page-pad) + 6px);
+  left: calc(-1 * var(--page-pad) + 10px);
   width: 4px;
-  background: var(--lemon);
+  background: var(--mint);
   border-radius: 2px;
   opacity: calc(var(--fresh, 1) * 0.85);
 }
 
-.summary .n-link {
-  color: var(--lemon);
-}
-
 /* 行ごとに、別の人のカーソルの色で打つ。 */
 .summary .card-title {
-  --type-caret: var(--paper);
+  --type-caret: var(--ink);
 }
 .summary-lines li:nth-child(5n + 1) {
-  --type-caret: var(--lemon);
+  --type-caret: var(--link);
 }
 .summary-lines li:nth-child(5n + 2) {
-  --type-caret: var(--badge);
+  --type-caret: var(--badge-ink);
 }
 .summary-lines li:nth-child(5n + 3) {
-  --type-caret: #8ff0c8;
+  --type-caret: var(--mint);
 }
 .summary-lines li:nth-child(5n + 4) {
-  --type-caret: var(--paper);
+  --type-caret: var(--code);
 }
 .summary-lines li:nth-child(5n + 5) {
-  --type-caret: #ffb3cd;
+  --type-caret: var(--rose);
 }
 
 /* ---------- 画像で保存 ---------- */
 
-/* 見本の画像を画面いっぱいに出す。選ぶところ (.share-panel) は、画面の右下に重ねる。 */
+/*
+ * 保存する画像と同じ中身を、画面いっぱいの青の上に並べる。中身はほかの画面と同じく真ん中の幅に収める。
+ * うっすら白い四角は画像の地と同じもので、画面ではゆっくり漂わせる。
+ */
 #share .slide-inner {
   position: static;
-  width: 100%;
 }
 
-.share {
+.share-shapes {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.share-shapes i {
+  position: absolute;
+  width: clamp(160px, 30vmin, 360px);
+  aspect-ratio: 1;
+  background: rgb(255 255 255 / 9%);
+  border-radius: 14px;
+  rotate: var(--r);
+  animation: wander var(--t) ease-in-out var(--d) infinite alternate;
+}
+
+.share-shapes i:nth-child(1) {
+  left: -7%;
+  top: 66%;
+  --r: -8deg;
+  --t: 21s;
+  --d: -4s;
+  --dx: 5vw;
+  --dy: -6vh;
+}
+.share-shapes i:nth-child(2) {
+  left: 84%;
+  top: -9%;
+  --r: 7deg;
+  --t: 25s;
+  --d: -11s;
+  --dx: -4vw;
+  --dy: 7vh;
+}
+.share-shapes i:nth-child(3) {
+  left: 78%;
+  top: 74%;
+  --r: -5deg;
+  --t: 19s;
+  --d: -7s;
+  --dx: -6vw;
+  --dy: -4vh;
+}
+.share-shapes i:nth-child(4) {
+  left: 30%;
+  top: -16%;
+  --r: 4deg;
+  --t: 27s;
+  --d: -15s;
+  --dx: 6vw;
+  --dy: 5vh;
+}
+.share-shapes i:nth-child(5) {
+  left: 42%;
+  top: 82%;
+  --r: 12deg;
+  --t: 23s;
+  --d: -2s;
+  --dx: -5vw;
+  --dy: -5vh;
+}
+
+@keyframes wander {
+  to {
+    translate: var(--dx) var(--dy);
+    rotate: calc(var(--r) + 9deg);
+  }
+}
+
+.share-board {
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  grid-template-areas:
+    "brand tag"
+    "hero stats";
+  gap: clamp(20px, 3.4vw, 44px) clamp(24px, 4vw, 60px);
+  align-items: center;
 }
 
+.share-brand {
+  grid-area: brand;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(0.85rem, 1.4vw, 1.1rem);
+  color: rgb(255 255 255 / 85%);
+}
+
+.share-tag {
+  grid-area: tag;
+  justify-self: end;
+  margin: 0;
+  font-size: clamp(0.95rem, 1.6vw, 1.25rem);
+  font-weight: 800;
+  color: var(--lemon);
+}
+
+.share-hero {
+  grid-area: hero;
+}
+
+.share-year {
+  margin: 0 0 0.12em;
+  font-family: var(--font-display);
+  font-size: clamp(4.6rem, 12vw, 10rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.share-br {
+  display: inline-block;
+  color: var(--lemon);
+  font-weight: 300;
+}
+
+/* 表紙の年と同じく、打った年は括弧が付くとリンクの色 (この画面では黄色) になり、カーソルが消えると白に戻る。 */
+.share-text {
+  --linked: 0;
+  --type-caret: var(--lemon);
+  position: relative;
+  isolation: isolate;
+  color: color-mix(in srgb, var(--lemon) calc(var(--linked) * 100%), var(--paper));
+}
+
+.share-sel {
+  position: absolute;
+  inset: 0.1em -0.02em 0.04em;
+  z-index: -1;
+  background: rgb(255 228 92 / 30%);
+  opacity: var(--sel-on, 0);
+  transform: scaleX(var(--sel, 0));
+  transform-origin: 100% 50%;
+}
+
+.share-caret {
+  display: inline-block;
+  width: max(3px, 0.04em);
+  height: 0.7em;
+  margin: 0 calc(-0.04em - max(3px, 0.04em)) 0 0.04em;
+  vertical-align: 0.02em;
+  background: var(--lemon);
+  opacity: var(--blink, 0);
+}
+
+.share-caption {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.5vw, 2rem);
+  font-weight: 800;
+  word-break: auto-phrase;
+}
+
+.share-stats {
+  grid-area: stats;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 1.3vw, 14px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 画像の数字のカードと同じ並びと色。上の色の帯は、画像の帯と同じ順に変える。 */
+.share-stat {
+  display: grid;
+  gap: 0.25em;
+  padding: clamp(10px, 1.4vw, 16px) clamp(12px, 1.7vw, 20px);
+  color: var(--ink);
+  background: var(--paper);
+  border-top: 6px solid var(--stat-accent, var(--lemon));
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.share-stat:nth-child(8n + 2) {
+  --stat-accent: var(--badge-ink);
+}
+.share-stat:nth-child(8n + 3),
+.share-stat:nth-child(8n + 8) {
+  --stat-accent: var(--mint);
+}
+.share-stat:nth-child(8n + 4) {
+  --stat-accent: var(--rose);
+}
+.share-stat:nth-child(8n + 5) {
+  --stat-accent: var(--code);
+}
+.share-stat:nth-child(8n + 6) {
+  --stat-accent: var(--link);
+}
+
+.share-stat small {
+  font-size: clamp(0.72rem, 1.1vw, 0.92rem);
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.share-stat b {
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 3.3vw, 2.8rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.share-stat b span {
+  margin-left: 0.2em;
+  font-family: var(--font-body);
+  font-size: 0.42em;
+  font-weight: 700;
+  font-stretch: normal;
+  color: var(--link);
+}
+
+/* 選ぶところを開いたときに出す、保存する画像の見本。縦の画像は、選ぶところが画面からあふれないよう高さで抑える。 */
 .share-preview {
   display: grid;
   place-items: center;
-  margin: 0;
+  margin: 12px 0 6px;
 }
 
 .share-preview canvas {
   display: block;
-  width: min(100%, calc((100dvh - 150px) * 16 / 9));
+  width: 100%;
   height: auto;
-  border-radius: 8px;
-  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
 }
 
-/* 縦の画像は横幅いっぱいに出すと画面の高さを越えるので、高さで合わせる。 */
-.share[data-format="portrait"] .share-preview canvas {
+.share-panel[data-format="portrait"] .share-preview canvas {
   width: auto;
   max-width: 100%;
-  height: calc(100dvh - 150px);
+  height: min(36dvh, 320px);
 }
 
 /* 右下の端は、画面を送るボタンの上に空けておく。 */
@@ -2189,7 +2436,7 @@ body {
 }
 
 /* 見えていない画面の中では動かさない。 */
-.slide:not(.is-active) :is(.flow-row, .chip, .people li, .float-tile) {
+.slide:not(.is-active) :is(.flow-row, .chip, .people li, .float-tile, .node, .share-shapes i) {
   animation-play-state: paused;
 }
 
@@ -2218,18 +2465,32 @@ body {
   .split,
   .discuss,
   .codes,
-  .notation,
-  .share {
+  .notation {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* 狭い画面では、見本を上に置き、選ぶところを下の端いっぱいに出す。 */
-  #share {
-    place-items: start center;
+  /* 狭い画面では、縦の画像と同じく、年・数字・ハッシュタグを上から順に積む。選ぶところは下の端いっぱいに出す。 */
+  .share-board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "brand"
+      "hero"
+      "stats"
+      "tag";
+    gap: 14px;
+    text-align: center;
   }
 
-  .share[data-format="portrait"] .share-preview canvas {
-    height: 36dvh;
+  .share-tag {
+    justify-self: center;
+  }
+
+  .share-year {
+    font-size: clamp(4rem, 24vw, 6.4rem);
+  }
+
+  .share-panel[data-format="portrait"] .share-preview canvas {
+    height: 30dvh;
   }
 
   .share-panel {
@@ -2268,6 +2529,12 @@ body {
     gap: 2px;
   }
 
+  /* 順位の列を足した分、記法の説明が 2 行に折れないよう、列のあいだを詰める。 */
+  .n-rows li {
+    grid-template-columns: 1.6em minmax(6.5em, auto) 1fr auto;
+    gap: 8px;
+  }
+
   /* 狭い画面では流す行を減らす。多いと、数字のまわりが文字で埋まって読みにくい。 */
   .flow-row:nth-child(n + 6) {
     display: none;
@@ -2275,13 +2542,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .br::after,
-  .intro-caret,
   .scroll-hint span,
   .float-tile,
   .flow-row,
   .chip,
-  .people li {
+  .people li,
+  .node,
+  .share-shapes i {
     animation: none;
   }
 
