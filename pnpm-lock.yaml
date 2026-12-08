@@ -192,7 +192,7 @@ importers:
         specifier: 0.1.0-beta.10
         version: 0.1.0-beta.10
       effect:
-        specifier: ^3.22.6
+        specifier: 3.22.6
         version: 3.22.6
     devDependencies:
       '@astrojs/check':
