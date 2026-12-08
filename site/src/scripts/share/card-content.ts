@@ -71,7 +71,7 @@ export const cardContent = (d: WrappedData, options: CardOptions): CardContent =
       ? [
           ...(topic ? [{ label: "よく書いた話題", value: topic.kind === "hashtag" ? `#${topic.name}` : topic.name }] : []),
           ...(linked ? [{ label: "つながりの中心", value: linked.item.title }] : []),
-          ...(project ? [{ label: "一番書いたプロジェクト", value: `/${project.item}` }] : []),
+          ...(project ? [{ label: "一番多く書き込んだプロジェクト", value: `/${project.item}` }] : []),
         ]
       : [],
     hashtag: HASHTAG,

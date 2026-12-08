@@ -57,7 +57,7 @@ describe("cardContent", () => {
   it("話題とページの名前を入れると選んだときだけ、話題・つながりの中心・プロジェクトが入る", () => {
     const content = cardContent(data, { ...DEFAULT_CARD_OPTIONS, includeTitles: true })
     expect(content.person).toBeNull()
-    expect(content.titles.map((title) => title.label)).toEqual(["よく書いた話題", "つながりの中心", "一番書いたプロジェクト"])
+    expect(content.titles.map((title) => title.label)).toEqual(["よく書いた話題", "つながりの中心", "一番多く書き込んだプロジェクト"])
     expect(everyText(content.titles)).toContain(data.projects[0]!.item)
   })
 })

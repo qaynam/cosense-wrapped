@@ -507,7 +507,7 @@ const projects = (d: WrappedData): Slide | null => {
     id: "projects",
     theme: "paper",
     html: `
-      <h2 class="headline" data-a="rise">一番書いたプロジェクトは ${bracket(`/${esc(d.projects[0]!.item)}`)}</h2>
+      <h2 class="headline" data-a="rise">一番多く書き込んだプロジェクトは ${bracket(`/${esc(d.projects[0]!.item)}`)}</h2>
       ${remark(`${byPointer("プロジェクトの名前にマウスを置くと", "プロジェクトの名前を長く押すと")}、そのプロジェクトの大きさと、あなたが書いた量が出ます。`)}
       <ol class="hbars">${d.projects
         .slice(0, 8)
