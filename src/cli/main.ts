@@ -29,15 +29,15 @@ const describe = (failure: Failure): string => {
     case "AuthError":
       return "Personal Access Token が受け付けられませんでした。https://scrapbox.io/settings/personal-access-tokens で発行したものを渡してください。"
     case "RateLimitError":
-      return "Cosense が混んでいて、待ってもやり直せませんでした。時間をおいて、もう一度動かしてください (読んだところから続けます)。"
+      return "Cosense が混んでいて、待ってもやり直せませんでした。時間をおいて、もう一度動かしてください（読んだところから続けます）。"
     case "ServerError":
-      return `Cosense がエラーを返しました (HTTP ${failure.status})。時間をおいて、もう一度動かしてください (読んだところから続けます)。`
+      return `Cosense がエラーを返しました（HTTP ${failure.status}）。時間をおいて、もう一度動かしてください（読んだところから続けます）。`
     case "NetworkError":
-      return "Cosense につながりませんでした。ネットワークを確かめて、もう一度動かしてください。"
+      return "Cosense に接続できませんでした。ネットワークを確かめて、もう一度動かしてください。"
     case "ParseError":
-      return `${failure.what}を読めませんでした。Cosense の応答の形が変わったのかもしれません。`
+      return `${failure.what}を読み込めませんでした。Cosense の応答の形が変わったのかもしれません。`
     case "UnexpectedResponseError":
-      return `Cosense から思わない応答が返りました (HTTP ${failure.status})。`
+      return `Cosense から予期しない応答が返りました（HTTP ${failure.status}）。`
     case "CacheWriteError":
       return "キャッシュに書けませんでした。--cache-dir の場所に書けるか確かめてください。"
   }

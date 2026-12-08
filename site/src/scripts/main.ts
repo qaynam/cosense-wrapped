@@ -44,7 +44,7 @@ const render = (root: HTMLElement, slides: readonly Slide[], data: WrappedData):
       holder.textContent = holder.dataset.initial ?? "?"
     })
   }
-  document.title = `${data.user.displayName} の ${data.year} 年 — cosense-wrapped`
+  document.title = `${data.user.displayName} の ${data.year}年 — cosense-wrapped`
   return [...root.querySelectorAll<HTMLElement>(".slide")]
 }
 
@@ -86,7 +86,7 @@ const main = async (): Promise<void> => {
   if (root === null) return
   const data = await loadData()
   if (data === null) {
-    root.innerHTML = `<section class="slide theme-paper is-active"><div class="slide-inner"><h1 class="headline">集計が見つからない</h1><p class="lede">このページは <code>cosense-wrapped</code> が書き出したフォルダから開く。フォルダの <code>data.js</code> が無いか、読めなかった。</p></div></section>`
+    root.innerHTML = `<section class="slide theme-paper is-active"><div class="slide-inner"><h1 class="headline">集計データが見つかりません</h1><p class="lede">このページは、<code>cosense-wrapped</code> を実行したときに表示される URL から開いてください。集計データ（<code>data.js</code>）が見つからないか、読み込めませんでした。</p></div></section>`
     return
   }
   const sections = render(root, data.totals.lines > 0 ? buildSlides(data) : emptySlides(data), data)
@@ -115,5 +115,5 @@ const main = async (): Promise<void> => {
 
 main().catch((error: unknown) => {
   const root = document.querySelector<HTMLElement>("[data-slides]")
-  if (root !== null) root.innerHTML = `<p class="fatal">描けなかった: ${esc(String(error))}</p>`
+  if (root !== null) root.innerHTML = `<p class="fatal">表示できませんでした: ${esc(String(error))}</p>`
 })

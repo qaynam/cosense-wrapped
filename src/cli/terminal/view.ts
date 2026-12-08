@@ -102,8 +102,8 @@ export const spinnerFrame = (frame: number): string => SPINNER[frame % SPINNER.l
 const STEP_LABELS: Record<ExtraStep, { readonly doing: string; readonly done: string }> = {
   links: { doing: "今年のリンクを数えています", done: "今年のリンクを数えました" },
   userPages: { doing: "ユーザーページのスクリプトを見ています", done: "ユーザーページのスクリプトを見ました" },
-  names: { doing: "一緒に書いた人の名前を引いています", done: "一緒に書いた人の名前を引きました" },
-  photo: { doing: "プロフィール画像を取っています", done: "プロフィール画像を取りました" },
+  names: { doing: "一緒に書いた人の名前を調べています", done: "一緒に書いた人の名前を調べました" },
+  photo: { doing: "プロフィール画像を取得しています", done: "プロフィール画像を取得しました" },
 }
 
 const bar = (done: number, total: number, width: number, paint: Paint): string => {
@@ -151,24 +151,24 @@ export const announce = (before: ViewState, event: CollectEvent, after: ViewStat
       return traits.canRedraw
         ? [
             `${indent}${paint.link("│")} こんにちは、${paint.bold(event.displayName)} さん`,
-            ...wrapToWidth(`${count(event.projects)} 個のプロジェクトから、今年あなたが書いた行を集めます`, traits.columns - 4).map(
+            ...wrapToWidth(`${count(event.projects)}個のプロジェクトから、今年あなたが書いた行を集めます`, traits.columns - 4).map(
               (line) => `${indent}${paint.link("│")} ${line}`,
             ),
             "",
           ]
-        : [`プロジェクト ${count(event.projects)} 個を読みます`]
+        : [`プロジェクト ${count(event.projects)}個を読みます`]
     case "ProjectFinished":
     case "ProjectSkipped": {
       const lines =
         event._tag === "ProjectSkipped"
-          ? withLead(`${indent}${paint.warn("!")} `, `読めないプロジェクトがあったので飛ばしました (${event.reason})`, traits)
+          ? withLead(`${indent}${paint.warn("!")} `, `読めないプロジェクトがあったので飛ばしました（${event.reason}）`, traits)
           : []
-      const progress = traits.canRedraw ? [] : [`[${after.finishedProjects}/${after.projectCount}] ${count(after.pages)} ページ`]
+      const progress = traits.canRedraw ? [] : [`[${after.finishedProjects}/${after.projectCount}] ${count(after.pages)}ページ`]
       const finished =
         after.finishedProjects === after.projectCount && before.finishedProjects < after.projectCount
           ? withLead(
               check,
-              `${count(after.projectCount - after.skippedProjects)} 個のプロジェクトから、${count(after.pages)} ページを読みました`,
+              `${count(after.projectCount - after.skippedProjects)}個のプロジェクトから、${count(after.pages)}ページを読みました`,
               traits,
             )
           : []
@@ -178,9 +178,9 @@ export const announce = (before: ViewState, event: CollectEvent, after: ViewStat
       return withLead(check, STEP_LABELS[event.step].done, traits)
     case "BackedOff": {
       const seconds = Math.ceil(event.waitMs / 1000)
-      const reason = event.status === 0 ? "つながらなかった" : event.status === 429 ? "混んでいる" : `HTTP ${event.status}`
-      const narrowed = event.narrowedTo === null ? "" : `。同時に読むのを ${event.narrowedTo} 本に減らします`
-      return withLead(`${indent}${paint.warn("…")} `, `Cosense が${reason}ので、${seconds} 秒待ちます${narrowed}`, traits)
+      const reason = event.status === 0 ? "接続できなかった" : event.status === 429 ? "混んでいる" : `HTTP ${event.status}`
+      const narrowed = event.narrowedTo === null ? "" : `。同時に読むのを ${event.narrowedTo}本に減らします`
+      return withLead(`${indent}${paint.warn("…")} `, `Cosense が${reason}ので、${seconds}秒待ちます${narrowed}`, traits)
     }
     default:
       return []
@@ -193,13 +193,13 @@ export const introLines = (year: number, demo: boolean, paint: Paint, traits: Te
         "",
         `${indent}${paint.bold("cosense-wrapped")}  ${paint.link("[")}${paint.year(String(year))}${paint.link("]")}`,
         ...(demo
-          ? wrapToWidth("作り物のデータで動かします。Cosense には問い合わせません", traits.columns - indent.length).map(
+          ? wrapToWidth("作り物のデータで動かします。Cosense には接続しません", traits.columns - indent.length).map(
               (line) => `${indent}${paint.dim(line)}`,
             )
           : []),
         "",
       ]
-    : [`cosense-wrapped: ${year} 年${demo ? " (作り物のデータ)" : ""}`]
+    : [`cosense-wrapped: ${year}年${demo ? "（作り物のデータ）" : ""}`]
 
 const boxed = (title: string, body: readonly string[], paint: Paint): string[] => {
   const inner = Math.max(widthOf(title) + 4, ...body.map(widthOf)) + 2
@@ -211,21 +211,21 @@ const boxed = (title: string, body: readonly string[], paint: Paint): string[] =
 export const summaryLines = (data: WrappedData, state: ViewState, paint: Paint, traits: TerminalTraits): string[] => {
   const { totals } = data
   const indent = traits.canRedraw ? "  " : ""
-  const streak = data.longestStreak !== null && data.longestStreak.days > 1 ? ` · 最長 ${count(data.longestStreak.days)} 日つづけて` : ""
+  const streak = data.longestStreak !== null && data.longestStreak.days > 1 ? ` · 最長 ${count(data.longestStreak.days)}日連続` : ""
   const skipped = state.skippedPages > 0 ? [`${indent}${paint.warn("!")} 読めずに飛ばしたページ: ${count(state.skippedPages)}`] : []
   if (!traits.canRedraw) {
     return [
       ...skipped,
-      `${data.year} 年: ${count(totals.chars)} 文字 / ${count(totals.pages)} ページ / ${count(totals.activeDays)} 日${streak}`,
+      `${data.year}年: ${count(totals.chars)}文字 / ${count(totals.pages)}ページ / ${count(totals.activeDays)}日${streak}`,
     ]
   }
   if (traits.columns < NARROW_COLUMNS) {
     return [
       ...skipped,
       "",
-      `${indent}${paint.year(String(data.year))}  ${paint.link("[")}${paint.bold(count(totals.chars))}${paint.link("]")} 文字を書いた`,
-      `${indent}${count(totals.activeDays)} 日 · ${count(totals.pages)} ページ`,
-      ...(streak === "" ? [] : [`${indent}最長 ${count(data.longestStreak!.days)} 日つづけて`]),
+      `${indent}${paint.year(String(data.year))}  ${paint.link("[")}${paint.bold(count(totals.chars))}${paint.link("]")}文字を書いた`,
+      `${indent}${count(totals.activeDays)}日 · ${count(totals.pages)}ページ`,
+      ...(streak === "" ? [] : [`${indent}最長 ${count(data.longestStreak!.days)}日連続`]),
     ]
   }
   return [
@@ -234,8 +234,8 @@ export const summaryLines = (data: WrappedData, state: ViewState, paint: Paint, 
     ...boxed(
       paint.year(String(data.year)),
       [
-        `${paint.link("[")}${paint.bold(count(totals.chars))}${paint.link("]")} 文字を書いた`,
-        `${count(totals.activeDays)} 日 · ${count(totals.pages)} ページ${streak}`,
+        `${paint.link("[")}${paint.bold(count(totals.chars))}${paint.link("]")}文字を書いた`,
+        `${count(totals.activeDays)}日 · ${count(totals.pages)}ページ${streak}`,
       ],
       paint,
     ),
@@ -245,13 +245,13 @@ export const summaryLines = (data: WrappedData, state: ViewState, paint: Paint, 
 export const servingLines = (url: string, paint: Paint, traits: TerminalTraits): string[] =>
   traits.canRedraw
     ? ["", `${indent}${paint.link("→")} ${paint.bold(url)}`, `${indent}  ${paint.dim("止めるには Ctrl+C")}`, ""]
-    : [`${url} で開けます (止めるには Ctrl+C)`]
+    : [`${url} で開けます（止めるには Ctrl+C）`]
 
 // 入りきらないときに場所を次の行へ送るのは、パスの途中で折り返すと、コピーしにくくなるため。
 export const writtenLines = (dir: string, paint: Paint, traits: TerminalTraits): string[] => {
-  if (!traits.canRedraw) return [`ページを書き出しました: ${dir}`]
-  const line = `書き出した場所: ${dir}`
+  if (!traits.canRedraw) return [`出力先: ${dir}`]
+  const line = `出力先: ${dir}`
   return widthOf(line) + indent.length <= traits.columns
     ? [`${indent}${paint.dim(line)}`]
-    : [`${indent}${paint.dim("書き出した場所:")}`, `${indent}${paint.dim(dir)}`]
+    : [`${indent}${paint.dim("出力先:")}`, `${indent}${paint.dim(dir)}`]
 }

@@ -1,8 +1,8 @@
 # cosense-wrapped
 
-1 年間の Cosense の書き込みを振り返るページを作る CLI。
+1 年間の Cosense の書き込みをふりかえるページを作る CLI。
 入っているプロジェクトをすべて読み、自分が書いた行を数えて、1 回の操作で 1 枚ずつ進むページにする。
-ページは手元 (127.0.0.1) で配り、ブラウザで開く。
+ページは手元 (127.0.0.1) のサーバーで表示し、ブラウザで開く。
 
 ```sh
 npx github:qaynam/cosense-wrapped 2026 <pat>
@@ -66,9 +66,9 @@ Service Account のキー (`cs_…`) はプロジェクトごとで、Business �
 | `--refresh` | ページ一覧のキャッシュを使わずに読み直す |
 | `--cache-dir <dir>` | キャッシュの置き場所 |
 | `--out <dir>` | ページを書き出す場所。既定はキャッシュの中 |
-| `--port <n>` | 配るポート。既定 4519。使われていたら空いている番号 |
+| `--port <n>` | ページを表示するサーバーのポート。既定 4519。使われていたら空いている番号 |
 | `--no-open` | ブラウザを開かない |
-| `--no-serve` | 書き出すだけで、配らない |
+| `--no-serve` | 出力するだけで、サーバーを起動しない |
 
 ### 端末の表示
 
@@ -82,20 +82,20 @@ Service Account のキー (`cs_…`) はプロジェクトごとで、Business �
 
 ```text
 $ NO_COLOR=1 npx github:qaynam/cosense-wrapped --demo --no-serve | cat
-cosense-wrapped: 2026 年 (作り物のデータ)
-プロジェクト 5 個を読みます
-[1/5] 50 ページ
-[2/5] 101 ページ
-[3/5] 152 ページ
-[4/5] 188 ページ
-[5/5] 199 ページ
-✓ 5 個のプロジェクトから、199 ページを読みました
+cosense-wrapped: 2026年（作り物のデータ）
+プロジェクト 5個を読みます
+[1/5] 50ページ
+[2/5] 101ページ
+[3/5] 152ページ
+[4/5] 188ページ
+[5/5] 199ページ
+✓ 5個のプロジェクトから、199ページを読みました
 ✓ 今年のリンクを数えました
 ✓ ユーザーページのスクリプトを見ました
-✓ 一緒に書いた人の名前を引きました
-✓ プロフィール画像を取りました
-2026 年: 57,079 文字 / 196 ページ / 347 日 · 最長 130 日つづけて
-ページを書き出しました: ~/.cache/cosense-wrapped/demo/2026/site
+✓ 一緒に書いた人の名前を調べました
+✓ プロフィール画像を取得しました
+2026年: 57,079文字 / 196ページ / 347日 · 最長 130日連続
+出力先: ~/.cache/cosense-wrapped/demo/2026/site
 ```
 
 ### ページの操作
@@ -118,7 +118,7 @@ Home と End で最初と最後へ飛ぶ。
 ### 画像で保存と X への投稿
 
 最後の画面で、ふりかえりを 1 枚の PNG にして保存できる。
-形は横 (1200×675、X 向け) と縦 (1080×1920、ストーリー向け)。
+サイズは横 (1200×675、X 向け) と縦 (1080×1920、ストーリー向け)。
 
 はじめは数字だけを描く (書いた日・最長の連続・行・文字・ページ・いちばん書いた月・曜日・時間)。
 名前とアイコン、話題・ページ・プロジェクトの名前は、選んだときだけ入る。
@@ -164,7 +164,7 @@ Cosense は行ごとに、最後に書き換えた人 (`userId`) と日時 (`upd
   消した行と、消したページも数えられない。
 - 行を**最初に書いた日時**は API にはあるが、cosense-toolbox がまだ返さないので、最後に書き換えた日時で数えている。
 
-ページの最後の「数字の出し方」(`/about/`) にも同じことを書いている。
+ページの最後の「集計の方法」(`/about/`) にも同じことを書いている。
 
 ## Cosense への負荷
 
@@ -190,10 +190,10 @@ Cosense は行ごとに、最後に書き換えた人 (`userId`) と日時 (`upd
 - `--demo` のページ: キャッシュの中の `demo/<年>/site/`
 
 ファイルは本人だけが読める権限 (0600、フォルダは 0700) で書く。
-ページは 127.0.0.1 からだけ配り、集めたものをほかへ送ることはない。
+ページは 127.0.0.1 のサーバーだけで表示し、集めたものをほかへ送ることはない。
 
 書き出したページは `data.js` を読み込むので、`file://` では開けない。
-CLI が配る URL で開く。
+CLI が表示する URL で開く。
 
 ## 曲
 
@@ -203,7 +203,7 @@ CLI が配る URL で開く。
 
 ## cosense-toolbox について
 
-Cosense の API は [@cosense-toolbox/api](https://github.com/qaynam/cosense-toolbox)、行の記法は @cosense-toolbox/parser、ページの見た目は @cosense-toolbox/style、「数字の出し方」のページは @cosense-toolbox/astro で作っている。
+Cosense の API は [@cosense-toolbox/api](https://github.com/qaynam/cosense-toolbox)、行の記法は @cosense-toolbox/parser、ページの見た目は @cosense-toolbox/style、「集計の方法」のページは @cosense-toolbox/astro で作っている。
 いまは npm にある 0.1.0-beta.10 を使う。
 
 ページ一覧だけは、toolbox を通さずに `/api/pages/:project` を直接読んでいる (`src/collect/page-list.ts` の `fetchPageListChunk`)。
@@ -221,18 +221,18 @@ pnpm build        # dist/cli.mjs と dist/site/
 pnpm demo         # ビルドしたものを --demo で動かす
 ```
 
-ページは Astro で前もって静的にビルドしておき、CLI は集計した `data.js` をその横に書いて配る。
+ページは Astro で前もって静的にビルドしておき、CLI は集計した `data.js` をその横に書き出し、127.0.0.1 のサーバーで表示する。
 
 ### コードの置き場所
 
 ```text
 src/
-  cli/        引数・トークン・ページを書き出して配る・端末の表示 (terminal/)
+  cli/        引数・トークン・ページの出力とサーバー・端末の表示 (terminal/)
   collect/    Cosense から読む: 丁寧な HTTP、キャッシュ、ページ一覧、ページ、プロフィール画像、型で分けた失敗
   stats/      集計 (副作用の無い関数だけ)。--demo の作り物のデータもここ
   model/      受け渡す形: source.ts (collect → stats) と wrapped.ts (stats → ページ)
 site/src/
-  pages/      Astro のページ (ふりかえりと「数字の出し方」)
+  pages/      Astro のページ (ふりかえりと「集計の方法」)
   scripts/
     slides/      WrappedData から各画面の HTML を作る
     navigation/  1 回の操作で 1 枚進める (入力の判定・切り替え・演出・画面に収める)
@@ -244,7 +244,7 @@ test/         src と同じ並び (cli/ collect/ stats/ site/)
 ページ (`site/`) は `src/model/wrapped.ts` の型だけを読み、CLI のコードを読まない。
 
 CLI の側は [Effect](https://effect.website/) で書いている。
-読む・キャッシュ・設定 (トークンと年) は Effect にし、失敗は型で分ける (認証・429・5xx・つながらない・応答の形が違う・キャッシュに書けない)。
+読む・キャッシュ・設定 (トークンと年) は Effect にし、失敗は型で分ける (認証・429・5xx・接続できない・応答の形が違う・キャッシュに書けない)。
 集計は Effect を使わない、副作用の無い関数にしている。
 ページの側は Effect を使わない。
 

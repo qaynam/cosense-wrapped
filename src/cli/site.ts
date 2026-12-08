@@ -42,7 +42,7 @@ export const writeSite = (data: WrappedData, outDir: string): Effect.Effect<void
         await cp(built, outDir, { recursive: true })
         await writeFile(join(outDir, "data.js"), dataScript(data), { mode: 0o600 })
       },
-      catch: (cause) => new SiteError({ message: `ページを書き出せませんでした: ${outDir}`, cause }),
+      catch: (cause) => new SiteError({ message: `ページを出力できませんでした: ${outDir}`, cause }),
     })
   })
 
@@ -126,7 +126,7 @@ export const serve = (root: string, port: number): Effect.Effect<string, SiteErr
       })
       return `http://127.0.0.1:${actual}/`
     },
-    catch: (cause) => new SiteError({ message: "ページを配れませんでした", cause }),
+    catch: (cause) => new SiteError({ message: "ページを表示するサーバーを起動できませんでした", cause }),
   })
 
 // 開けなくても失敗にしないのは、SSH 先などブラウザの無い環境でも、表示した URL を手で開けるため。

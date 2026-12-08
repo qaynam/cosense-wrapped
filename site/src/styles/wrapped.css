@@ -81,13 +81,19 @@ body {
 
 /* ---------- 文字 ---------- */
 
-/* 日本語の見出しを文節で折り返す。文字の途中で折り返すと「プロジ / ェクト」のように切れて読みにくい。 */
+/* 日本語の見出しや文を文節で折り返す。文字の途中で折り返すと「プロジ / ェクト」「連 / 続」のように切れて読みにくい。 */
 .eyebrow,
 .headline,
 .lede,
 .note,
-.card-title {
+.card-title,
+.summary-lines {
   word-break: auto-phrase;
+}
+
+/* 「最長 130日連続」を空白で分けない。分けると「最長」だけが行の終わりに残る。 */
+.nobr {
+  white-space: nowrap;
 }
 
 .eyebrow {
@@ -411,6 +417,7 @@ body {
 }
 
 .tile-count small {
+  margin-left: 0.2em;
   font-family: var(--font-body);
   font-size: 0.75rem;
 }
@@ -826,6 +833,10 @@ body {
 
 .codeblock figcaption small {
   opacity: 0.7;
+}
+
+.say-narrow {
+  display: none;
 }
 
 .codeblock ol {
@@ -1445,6 +1456,14 @@ body {
   /* 2 人ずつ並べる。幅に任せると 3 人と 1 人に分かれて、1 人だけ取り残される。 */
   .people li {
     flex: 0 0 40%;
+  }
+
+  .say-wide {
+    display: none;
+  }
+
+  .say-narrow {
+    display: inline;
   }
 
   .charts,

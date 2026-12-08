@@ -63,6 +63,20 @@ describe("shareText と xIntentUrl", () => {
     for (const name of names) expect(text).not.toContain(name)
   })
 
+  it("投稿の文では、数字のすぐ後ろに単位を続ける", () => {
+    const n = (value: number): string => value.toLocaleString("ja-JP")
+    expect(shareText(data)).toBe(
+      `2026年の Cosense は ${n(data.totals.activeDays)}日書いて、最長 ${n(data.longestStreak!.days)}日連続。` +
+        `${n(data.totals.lines)}行・${n(data.totals.chars)}文字。 #cosensewrapped`,
+    )
+  })
+
+  it("続けて書いた日が 1日だけなら、投稿の文に最長の連続を入れない", () => {
+    const text = shareText({ ...data, longestStreak: { days: 1, start: "2026-03-01", end: "2026-03-01" } })
+    expect(text).toContain("日書いた。")
+    expect(text).not.toContain("連続")
+  })
+
   it("X の投稿画面へ、文を 1 つの text として渡す", () => {
     const url = new URL(xIntentUrl("2026 年 & #cosensewrapped"))
     expect(url.origin + url.pathname).toBe("https://x.com/intent/post")

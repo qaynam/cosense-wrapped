@@ -56,7 +56,7 @@ describe("進み具合の表示", () => {
     expect(text).not.toContain(SECRET_PROJECT)
     expect(text).not.toContain("Example")
     expect(text).toBe(stripAnsi(text))
-    expect(text).toContain("[1/2] 3 ページ")
+    expect(text).toContain("[1/2] 3ページ")
   })
 
   it("狭い端末では、プロジェクトごとの行を出さず 1 行にまとめる", () => {
@@ -86,23 +86,20 @@ describe("進み具合の表示", () => {
 
   it("429 で待つときは、待つ秒数と同時に読む本数を減らしたことを伝える", () => {
     const { printed } = play([CollectEvent.BackedOff({ status: 429, waitMs: 30_000, narrowedTo: 1 })], PLAIN)
-    expect(printed).toEqual(["… Cosense が混んでいるので、30 秒待ちます。同時に読むのを 1 本に減らします"])
+    expect(printed).toEqual(["… Cosense が混んでいるので、30秒待ちます。同時に読むのを 1本に減らします"])
   })
 })
 
 describe("wrapToWidth", () => {
   it("幅を超える行を読点の後ろで分け、どの行も幅に収める", () => {
-    expect(wrapToWidth("5 個のプロジェクトから、今年あなたが書いた行を集めます", 30)).toEqual([
-      "5 個のプロジェクトから、",
+    expect(wrapToWidth("5個のプロジェクトから、今年あなたが書いた行を集めます", 30)).toEqual([
+      "5個のプロジェクトから、",
       "今年あなたが書いた行を集めます",
     ])
   })
 
   it("読点があれば、それより後ろの空白より読点で分ける", () => {
-    expect(wrapToWidth("5 個のプロジェクトから、199 ページを読みました", 34)).toEqual([
-      "5 個のプロジェクトから、",
-      "199 ページを読みました",
-    ])
+    expect(wrapToWidth("書いた日は 242日、最長 18日連続", 28)).toEqual(["書いた日は 242日、", "最長 18日連続"])
   })
 
   it("区切りが無ければ幅で切り、文字を落とさない", () => {

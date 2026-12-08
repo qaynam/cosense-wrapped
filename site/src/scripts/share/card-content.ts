@@ -74,8 +74,10 @@ export const cardContent = (d: WrappedData, options: CardOptions): CardContent =
 
 // 投稿の文にも数字だけを入れる。画像の切り替えに合わせて名前を入れると、画像を外しても文に名前が残るため。
 export const shareText = (d: WrappedData): string => {
-  const streak = d.longestStreak !== null && d.longestStreak.days > 1 ? `、最長 ${count(d.longestStreak.days)} 日つづけて` : ""
-  return `${d.year} 年の Cosense: ${count(d.totals.activeDays)} 日書いた${streak}。${count(d.totals.lines)} 行、${count(d.totals.chars)} 文字。 ${HASHTAG}`
+  const days = d.longestStreak !== null && d.longestStreak.days > 1
+    ? `${count(d.totals.activeDays)}日書いて、最長 ${count(d.longestStreak.days)}日連続`
+    : `${count(d.totals.activeDays)}日書いた`
+  return `${d.year}年の Cosense は ${days}。${count(d.totals.lines)}行・${count(d.totals.chars)}文字。 ${HASHTAG}`
 }
 
 export const xIntentUrl = (text: string): string => `https://x.com/intent/post?text=${encodeURIComponent(text)}`

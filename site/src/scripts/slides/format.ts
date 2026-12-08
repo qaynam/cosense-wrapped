@@ -25,7 +25,7 @@ export const momentLabel = (unixSeconds: number, timeZone: string): string =>
 
 export const partOfDay = (hour: number): string => {
   if (hour < 5) return "深夜"
-  if (hour < 10) return "朝"
+  if (hour < 11) return "朝"
   if (hour < 16) return "昼"
   if (hour < 19) return "夕方"
   return "夜"
@@ -35,6 +35,6 @@ export const argmax = (values: readonly number[]): number =>
   values.reduce((best, value, index) => (value > (values[best] ?? 0) ? index : best), values.some((v) => v > 0) ? 0 : -1)
 
 export const charsLikened = (chars: number): string => {
-  if (chars >= 100_000) return `文庫本 ${(chars / 100_000).toFixed(1)} 冊ぶん`
-  return `原稿用紙 ${num(Math.max(1, Math.round(chars / 400)))} 枚ぶん`
+  if (chars >= 100_000) return `文庫本 ${(chars / 100_000).toFixed(1)}冊ぶん`
+  return `原稿用紙 ${num(Math.max(1, Math.round(chars / 400)))}枚ぶん`
 }
