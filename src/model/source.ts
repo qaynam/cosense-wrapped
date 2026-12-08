@@ -42,6 +42,21 @@ export type PageKey = `${string}/${string}`
 
 export const pageKey = (project: string, pageId: string): PageKey => `${project}/${pageId}`
 
+// Cosense の関連ページの答えに入っている、リンク元のページの名前と冒頭の数行。
+export interface LinkingSource {
+  readonly title: string
+  readonly descriptions: readonly string[]
+}
+
+export interface IncomingLinks {
+  readonly count: number
+  // count のうち、図に名前を出す分だけ。
+  readonly from: readonly LinkingSource[]
+}
+
+// アイコンの記法 [name.icon] が指すページ。プロジェクトと、小文字にして空白を _ にしたタイトルでつなぐ。
+export type IconKey = `${string}/${string}`
+
 export interface WrappedInput {
   readonly year: number
   readonly timeZone: string
@@ -51,7 +66,9 @@ export interface WrappedInput {
   readonly pages: readonly SourcePage[]
   // 全ページは聞かない。1 ページに 1 回の要求が要るので、聞いた数ページだけが入り、
   // 残りは linkedFromCount だけで並べる。
-  readonly linksFromThisYear: Readonly<Record<PageKey, number>>
+  readonly linksFromThisYear: Readonly<Record<PageKey, IncomingLinks>>
   readonly userPages: readonly UserPageText[]
   readonly displayNames: Readonly<Record<string, string>>
+  // 引用する一行に出てくるアイコンの画像 (data: の URL)。取れなかったアイコンは入らず、名前の文字で出す。
+  readonly iconImages: Readonly<Record<IconKey, string>>
 }

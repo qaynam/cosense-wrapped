@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { SourceLine, SourcePage, WrappedInput } from "../../src/model/source.js"
-import { buildWrapped, charsOf, linkCandidates } from "../../src/stats/analyze.js"
+import { buildWrapped, charsOf, iconKey, linkCandidates, quotedIcons } from "../../src/stats/analyze.js"
 import { demoInput } from "../../src/stats/demo.js"
 
 const ME = { id: "me-0001", name: "example-user", displayName: "Example", photoDataUrl: null }
@@ -39,6 +39,7 @@ const input = (pages: SourcePage[], extra: Partial<WrappedInput> = {}): WrappedI
   linksFromThisYear: {},
   userPages: [],
   displayNames: {},
+  iconImages: {},
   ...extra,
 })
 
@@ -156,13 +157,41 @@ describe("buildWrapped", () => {
       page({ title: "B", linkedFromCount: 10, lines: [line("B", "2026-02-01T10:00:00")] }),
     ]
     const data = buildWrapped(
-      input(pages, { linksFromThisYear: { "sample-project/page-A": 2, "sample-project/page-B": 7 } }),
+      input(pages, {
+        linksFromThisYear: { "sample-project/page-A": { count: 2, from: [] }, "sample-project/page-B": { count: 7, from: [] } },
+      }),
     )
     expect(data.mostLinked.map((entry) => [entry.item.title, entry.count, entry.linkedFromCount])).toEqual([
       ["B", 7, 10],
       ["A", 2, 30],
     ])
     expect(linkCandidates(pages, ME, 2026, TZ).map((entry) => entry.title)).toEqual(["A", "B"])
+  })
+
+  it("リンク元のページに、URL と、字下げを外して 48 文字で切った冒頭の行を付ける", () => {
+    const pages = [page({ title: "A", linkedFromCount: 3, lines: [line("A", "2026-02-01T10:00:00")] })]
+    const data = buildWrapped(
+      input(pages, {
+        linksFromThisYear: {
+          "sample-project/page-A": {
+            count: 3,
+            from: [{ title: "読んだ本", descriptions: ["[A] を読んだ", " 字下げした行", "", "長".repeat(60)] }],
+          },
+        },
+      }),
+    )
+    expect(data.mostLinked[0]?.linkedFrom).toEqual([
+      {
+        project: "sample-project",
+        title: "読んだ本",
+        url: "https://scrapbox.io/sample-project/%E8%AA%AD%E3%82%93%E3%81%A0%E6%9C%AC",
+        preview: [
+          { text: "[A] を読んだ", indent: 0 },
+          { text: "字下げした行", indent: 1 },
+          { text: `${"長".repeat(47)}…`, indent: 0 },
+        ],
+      },
+    ])
   })
 
   it("自分のユーザーページは、読まれた・リンクされたページに入れない", () => {
@@ -205,7 +234,25 @@ describe("buildWrapped", () => {
     expect(data.longestLine?.html).toContain("<strong>太字</strong>")
   })
 
-  it("日ごとに、その日たくさん書いたページの名前を 3 つまで返す", () => {
+  it("アイコンの画像を受け取ったら、引用する一行のアイコンを画像で描き、無いアイコンは名前の文字で描く", () => {
+    const lines = [line("一行", "2026-07-01T10:00:00"), line("[example-user.icon] と [nobody.icon] が書いた", "2026-07-01T10:00:00")]
+    const pages = [page({ title: "一行", lines })]
+    const image = "data:image/png;base64,AAAA"
+    const html = buildWrapped(input(pages, { iconImages: { [iconKey("sample-project", "example-user")]: image } })).longestLine?.html
+    expect(html).toContain(`<img class="icon" src="${image}" alt="example-user"`)
+    expect(html).toContain(">nobody</a>")
+    expect(quotedIcons(pages, ME, 2026, TZ)).toEqual([
+      { project: "sample-project", user: "example-user" },
+      { project: "sample-project", user: "nobody" },
+    ])
+  })
+
+  it("ほかのプロジェクトを指すアイコンは、そのプロジェクトのページとして引く", () => {
+    expect(iconKey("sample-project", "/other-project/Some User")).toBe("other-project/some_user")
+    expect(iconKey("sample-project", "Some User")).toBe("sample-project/some_user")
+  })
+
+  it("日ごとに、その日たくさん書いたページを 3 つまで返す", () => {
     const at = "2026-03-01T10:00:00"
     const data = buildWrapped(
       input([
@@ -215,9 +262,23 @@ describe("buildWrapped", () => {
         page({ title: "少し", lines: [line("少し", at), line("あ", at)] }),
       ]),
     )
-    expect(data.titlesByDayOfYear).toHaveLength(365)
-    expect(data.titlesByDayOfYear[59]).toEqual(["多い", "中", "少し"])
-    expect(data.titlesByDayOfYear[60]).toEqual([])
+    expect(data.pagesByDayOfYear).toHaveLength(365)
+    expect(data.pagesByDayOfYear[59]?.map((ref) => ref.title)).toEqual(["多い", "中", "少し"])
+    expect(data.pagesByDayOfYear[59]?.[0]?.url).toBe("https://scrapbox.io/sample-project/%E5%A4%9A%E3%81%84")
+    expect(data.pagesByDayOfYear[60]).toEqual([])
+  })
+
+  it("時間帯ごとに、その時間にたくさん書いたページを 3 つまで返す", () => {
+    const data = buildWrapped(
+      input([
+        page({ title: "夜", lines: [line("夜", "2026-03-01T21:10:00"), line("あいうえお", "2026-03-02T21:40:00")] }),
+        page({ title: "朝", lines: [line("朝", "2026-03-01T07:00:00")] }),
+      ]),
+    )
+    expect(data.pagesByHour).toHaveLength(24)
+    expect(data.pagesByHour[21]?.map((ref) => ref.title)).toEqual(["夜"])
+    expect(data.pagesByHour[7]?.map((ref) => ref.title)).toEqual(["朝"])
+    expect(data.pagesByHour[12]).toEqual([])
   })
 
   it("行の断片は、字下げを外し、短すぎる行を除き、長い行は 36 文字で切って、書いた順に返す", () => {
@@ -248,6 +309,7 @@ describe("demoInput", () => {
     expect(first.userScripts.made.length).toBeGreaterThan(0)
     expect(first.userScripts.used.length).toBeGreaterThan(0)
     expect(first.mostLinked.length).toBeGreaterThan(0)
+    expect(first.mostLinked[0]?.linkedFrom.length).toBeGreaterThan(0)
     expect(first.longestStreak?.days).toBeGreaterThan(1)
   })
 })

@@ -16,6 +16,11 @@ export interface PreviewLine {
   readonly indent: number
 }
 
+// 一番リンクされたページにリンクしているページ。つながりの図の枝に名前を出し、指やマウスを置くと冒頭の行を出す。
+export interface LinkingPage extends PageRef {
+  readonly preview: readonly PreviewLine[]
+}
+
 export interface Ranked<T> {
   readonly item: T
   readonly count: number
@@ -89,7 +94,9 @@ export interface WrappedData {
   readonly charsByHour: readonly number[]
   readonly charsByDayOfYear: readonly number[]
   // 暦のマスに指を置いたときに出す。その日にたくさん書いたページから 3 つまで。
-  readonly titlesByDayOfYear: readonly (readonly string[])[]
+  readonly pagesByDayOfYear: readonly (readonly PageRef[])[]
+  // 時計の棒に指やマウスを置いたときに出す。その時間帯にたくさん書いたページから 3 つまで。
+  readonly pagesByHour: readonly (readonly PageRef[])[]
   // 書いた文字の画面の背景に流す。字下げを外した行の書き出しを、1年の中から均等に選んでいる。
   readonly lineSnippets: readonly string[]
   readonly topDay:{ readonly date: IsoDate; readonly chars: number } | null
@@ -99,7 +106,11 @@ export interface WrappedData {
   readonly topics: readonly Topic[]
   // 「その年に一番リンクされた」の代わり。リンクを張った日時は Cosense に残らないので、
   // その年に書き換えられたページからのリンクを数えている。
-  readonly mostLinked: readonly (Ranked<PageRef> & { readonly linkedFromCount: number })[]
+  // linkedFrom は、その年に書き換えられたリンク元のページ。数えられなかったときは空。
+  readonly mostLinked: readonly (Ranked<PageRef> & {
+    readonly linkedFromCount: number
+    readonly linkedFrom: readonly LinkingPage[]
+  })[]
   // 「自分が一番見た」の代わり。自分が見た回数は Cosense に残らないので、全員の閲覧数で並べている。
   readonly mostViewed: readonly (Ranked<PageRef> & { readonly preview: readonly PreviewLine[] })[]
   readonly discussions: {

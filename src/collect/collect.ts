@@ -1,9 +1,15 @@
-import { type CosenseApi, type CosenseApiError, createCosenseApi, type HttpClient } from "@cosense-toolbox/api/effect"
+import {
+  type CosenseApi,
+  type CosenseApiError,
+  cosenseIconUrl,
+  createCosenseApi,
+  type HttpClient,
+} from "@cosense-toolbox/api/effect"
 import { Effect, Option, Redacted, Ref, Schema } from "effect"
 
-import type { Me, PageKey, SourcePage, UserPageText, WrappedInput } from "../model/source.js"
+import type { IconKey, IncomingLinks, Me, PageKey, SourcePage, UserPageText, WrappedInput } from "../model/source.js"
 import { pageKey, SourcePage as SourcePageSchema } from "../model/source.js"
-import { linkCandidates, titleKey } from "../stats/analyze.js"
+import { iconKey, LINKING_PAGES, linkCandidates, quotedIcons, titleKey } from "../stats/analyze.js"
 import { localDate, yearCutoff } from "../stats/time.js"
 import { Cache } from "./cache.js"
 import { AuthError, type CacheWriteError, type FetchError, fromApiError } from "./errors.js"
@@ -34,7 +40,11 @@ const ScanState = Schema.Struct({
   candidates: Schema.Array(ListedPage),
 })
 const CachedPage = Schema.Struct({ updated: Schema.Number, page: SourcePageSchema })
-const CachedLinkCount = Schema.Struct({ updated: Schema.Number, count: Schema.Number })
+const CachedIncoming = Schema.Struct({
+  updated: Schema.Number,
+  count: Schema.Number,
+  from: Schema.Array(Schema.Struct({ title: Schema.String, descriptions: Schema.Array(Schema.String) })),
+})
 const CachedUserPage = Schema.Struct({ text: Schema.NullOr(Schema.String) })
 const CachedUsers = Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String }))
 const CachedPhoto = Schema.Struct({ source: Schema.String, dataUrl: Schema.NullOr(Schema.String) })
@@ -162,17 +172,21 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
       (page) =>
         Effect.gen(function* () {
           const key = [...base, "incoming", page.project, page.id]
-          const saved = yield* cached(key, CachedLinkCount, EXTRA_MAX_AGE_MS)
+          const saved = yield* cached(key, CachedIncoming, EXTRA_MAX_AGE_MS)
           if (Option.isSome(saved) && saved.value.updated === page.updated) {
-            return [[pageKey(page.project, page.id), saved.value.count] as const]
+            const { count, from } = saved.value
+            return [[pageKey(page.project, page.id), { count, from } satisfies IncomingLinks] as const]
           }
           const related = yield* call(api.relatedPages(page.project, page.title))
           const target = titleKey(page.title)
-          const count = related.links1hop.filter(
-            (other) => other.linksLc.includes(target) && localDate(other.updated, timeZone).year === year,
-          ).length
-          yield* remember(key, CachedLinkCount, { updated: page.updated, count })
-          return [[pageKey(page.project, page.id), count] as const]
+          const linking = related.links1hop
+            .filter((other) => other.linksLc.includes(target) && localDate(other.updated, timeZone).year === year)
+            .toSorted((a, b) => b.updated - a.updated)
+          const from = linking
+            .slice(0, LINKING_PAGES)
+            .map((other) => ({ title: other.title, descriptions: other.descriptions }))
+          yield* remember(key, CachedIncoming, { updated: page.updated, count: linking.length, from })
+          return [[pageKey(page.project, page.id), { count: linking.length, from } satisfies IncomingLinks] as const]
         }).pipe(
           Effect.catchAll(() => Effect.succeed([])),
           Effect.tap(() => linkAdvanced),
@@ -228,8 +242,19 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
     )
     yield* emit(CollectEvent.StepFinished({ step: "names" }))
 
-    yield* emit(CollectEvent.StepStarted({ step: "photo", total: 1 }))
+    const icons = quotedIcons(pages, me, year, timeZone)
+    const imagesAdvanced = yield* counting("photo", 1 + icons.length)
     const photoDataUrl = yield* readPhoto(api, base, origin, me.photo)
+    yield* imagesAdvanced
+    const iconImages = yield* Effect.forEach(
+      icons,
+      (icon) =>
+        Effect.tap(
+          readImage(api, [...base, "icon", icon.project, titleKey(icon.user)], cosenseIconUrl(icon.project, icon.user, { origin })),
+          () => imagesAdvanced,
+        ).pipe(Effect.map((dataUrl) => (dataUrl === null ? [] : [[iconKey(icon.project, icon.user), dataUrl] as const]))),
+      { concurrency },
+    )
     yield* emit(CollectEvent.StepFinished({ step: "photo" }))
 
     return {
@@ -239,9 +264,10 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
       me: { id: me.id, name: me.name, displayName: me.displayName, photoDataUrl } satisfies Me,
       projects,
       pages,
-      linksFromThisYear: Object.fromEntries(linkCounts.flat()) as Record<PageKey, number>,
+      linksFromThisYear: Object.fromEntries(linkCounts.flat()) as Record<PageKey, IncomingLinks>,
       userPages: userPages.flat(),
       displayNames: Object.fromEntries(users.flat().flatMap((user) => (user.name === "" ? [] : [[user.id, user.name]]))),
+      iconImages: Object.fromEntries(iconImages.flat()) as Record<IconKey, string>,
     }
   })
 
@@ -253,14 +279,17 @@ const resolveUrl = (url: string, origin: string): string | null => {
   }
 }
 
-const readPhoto = (api: CosenseApi, base: readonly string[], origin: string, source: string | undefined) =>
+// 取れなかった画像も null として覚えておく。毎回聞き直すと、無いアイコンのために要求が増えるため。
+const readImage = (api: CosenseApi, key: readonly string[], url: string) =>
   Effect.gen(function* () {
-    const url = source === undefined ? null : resolveUrl(source, origin)
-    if (url === null) return null
-    const key = [...base, "photo"]
     const saved = yield* cached(key, CachedPhoto, EXTRA_MAX_AGE_MS)
     if (Option.isSome(saved) && saved.value.source === url) return saved.value.dataUrl
     const dataUrl = yield* fetchPhoto(api, url)
     yield* Effect.ignore(remember(key, CachedPhoto, { source: url, dataUrl }))
     return dataUrl
   })
+
+const readPhoto = (api: CosenseApi, base: readonly string[], origin: string, source: string | undefined) => {
+  const url = source === undefined ? null : resolveUrl(source, origin)
+  return url === null ? Effect.succeed(null) : readImage(api, [...base, "photo"], url)
+}

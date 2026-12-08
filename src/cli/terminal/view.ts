@@ -103,7 +103,7 @@ const STEP_LABELS: Record<ExtraStep, { readonly doing: string; readonly done: st
   links: { doing: "今年のリンクを数えています", done: "今年のリンクを数えました" },
   userPages: { doing: "ユーザーページのスクリプトを見ています", done: "ユーザーページのスクリプトを見ました" },
   names: { doing: "一緒に書いた人の名前を調べています", done: "一緒に書いた人の名前を調べました" },
-  photo: { doing: "プロフィール画像を取得しています", done: "プロフィール画像を取得しました" },
+  photo: { doing: "プロフィール画像とアイコンを取得しています", done: "プロフィール画像とアイコンを取得しました" },
 }
 
 const bar = (done: number, total: number, width: number, paint: Paint): string => {

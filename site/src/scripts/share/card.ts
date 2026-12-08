@@ -3,6 +3,8 @@ import { CARD_SIZES, type CardContent, type CardFormat } from "./card-content"
 // 画面の HTML を画像にする道具 (html2canvas など) を使わずに canvas へ描き直すのは、画面と同じ見た目を
 // 写すと、見出しに出ているページ名まで画像に入ってしまうため。カードには cardContent が選んだものだけを描く。
 
+const CAPTION = "1年分の Cosense 振り返り"
+
 const COLORS = {
   link: "#3d72f5",
   paper: "#fefefe",
@@ -207,7 +209,7 @@ const drawLandscape = (ctx: Ctx, content: CardContent, photo: HTMLImageElement |
   ctx.textAlign = "left"
   setFont(ctx, 800, 30, BODY)
   ctx.fillStyle = COLORS.paper
-  ctx.fillText("1年分の Cosense", margin, baseline + 52)
+  ctx.fillText(fitText(ctx, CAPTION, leftWidth), margin, baseline + 52)
 
   let y = baseline + 82
   if (content.person !== null) {
@@ -265,7 +267,7 @@ const drawPortrait = (ctx: Ctx, content: CardContent, photo: HTMLImageElement | 
   ctx.textAlign = "center"
   setFont(ctx, 800, 46, BODY)
   ctx.fillStyle = COLORS.paper
-  ctx.fillText("1年分の Cosense", width / 2, baseline + 90)
+  ctx.fillText(fitText(ctx, CAPTION, width - margin * 2), width / 2, baseline + 90)
 
   let y = baseline + 130
   if (content.person !== null) {

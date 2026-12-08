@@ -54,13 +54,6 @@ export const rows = (progress: readonly number[], view: Size): string => {
   return `polygon(0px 0px, ${edge.join(", ")}, 0px ${px(view.height)})`
 }
 
-// 左下から右上へ、45 度の線が動く。t が 1 で、線は右上の角を越える。
-export const diagonal = (t: number, view: Size): string => {
-  const reach = clamp01(t) * (view.width + view.height)
-  const far = view.width + view.height
-  return `polygon(${px(-far)} 0px, ${px(reach - view.height)} 0px, ${px(reach)} ${px(view.height)}, ${px(-far)} ${px(view.height)})`
-}
-
 // 下から伸びる柱を左から並べた形。progress[i] が 1 のとき、i 本目の柱が画面の上まで届く。
 export const columns = (progress: readonly number[], view: Size): string => {
   const width = view.width / Math.max(1, progress.length)

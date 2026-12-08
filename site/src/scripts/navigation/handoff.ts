@@ -2,21 +2,8 @@
 // 運んでいるあいだに、次の画面をその組に合った形で見せていく。どの組も、前へ進む向きで作り、戻るときは逆に流す。
 import { gsap } from "gsap"
 
-import {
-  type Box,
-  between,
-  clamp01,
-  clearOf,
-  columns,
-  diagonal,
-  fromLeft,
-  fromTop,
-  lerp,
-  rays,
-  rows,
-  type Size,
-  shrinkInto,
-} from "./shapes"
+import { type Box, between, clamp01, clearOf, columns, fromLeft, fromTop, lerp, rays, rows, type Size, shrinkInto } from "./shapes"
+import { splitChars, typeIn, typeOut } from "./typing"
 
 export interface Stage {
   readonly from: HTMLElement
@@ -65,10 +52,10 @@ const center = (box: Box): { readonly x: number; readonly y: number } => ({
 
 const innerOf = (section: HTMLElement): HTMLElement | null => section.querySelector<HTMLElement>(".slide-inner")
 
-// 背景に散らした要素 (最初の画面のタイル、書いた文字の画面の行) は画面に付けて置いているので、中身から外す。
+// 背景に散らした要素 (最初の画面のタイル、書いた文字の画面の行、話題の画面の名前) は画面に付けて置いているので、中身から外す。
 const contentOf = (section: HTMLElement): HTMLElement[] =>
   [...(innerOf(section)?.children ?? [])].filter(
-    (element): element is HTMLElement => element instanceof HTMLElement && !element.matches(".float-field, .flow"),
+    (element): element is HTMLElement => element instanceof HTMLElement && !element.matches(".float-field, .flow, .drift"),
   )
 
 const themeOf = (section: HTMLElement): string => [...section.classList].find((name) => name.startsWith("theme-")) ?? ""
@@ -81,6 +68,11 @@ const colorOf = (element: Element): string => getComputedStyle(element).color
 
 const fontPx = (element: Element, section: HTMLElement): number =>
   Number.parseFloat(getComputedStyle(element).fontSize) * zoomOf(section)
+
+const spread = <T>(items: readonly T[], count: number): T[] =>
+  count <= 0 || items.length === 0
+    ? []
+    : Array.from({ length: count }, (_, index) => items[Math.floor(((index + 0.5) * items.length) / count)]!)
 
 const place = (element: HTMLElement | SVGElement, box: Box): void => {
   element.style.left = `${box.left}px`
@@ -105,11 +97,47 @@ interface Copied {
 
 // 要素を写して層に置く。親の class でしか付かない見た目 (.list li など) は、context に親の class を渡して保つ。
 // frame にすると、背景と角と影を外側の箱に移す。外側の箱の大きさを変えると、中身を残したまま別の形に変わっていくため。
+// 写しの中の要素に、元の要素の文字と並べ方を書き込む。画面の id で決めている見た目 (#viewed の一覧など) は、
+// 画面の外に置いた写しには効かないため。
+const BAKED = [
+  "font-family",
+  "font-size",
+  "font-weight",
+  "line-height",
+  "letter-spacing",
+  "color",
+  "display",
+  "grid-template-columns",
+  "align-items",
+  "justify-content",
+  "column-gap",
+  "row-gap",
+  "margin",
+  "padding",
+  "text-align",
+  "white-space",
+] as const
+
+const bake = (original: Element, face: Element): void => {
+  const sources = [...original.querySelectorAll("*")]
+  const targets = [...face.querySelectorAll("*")]
+  for (const [index, source] of sources.entries()) {
+    const target = targets[index]
+    if (!(target instanceof HTMLElement || target instanceof SVGElement)) continue
+    const computed = getComputedStyle(source)
+    for (const property of BAKED) target.style.setProperty(property, computed.getPropertyValue(property))
+  }
+}
+
 const copy = (
   layer: HTMLElement,
   element: HTMLElement,
   section: HTMLElement,
-  { context = "", frame = false }: { readonly context?: string; readonly frame?: boolean } = {},
+  {
+    context = "",
+    frame = false,
+    exact = false,
+  }: { readonly context?: string; readonly frame?: boolean; readonly exact?: boolean } = {},
 ): Copied => {
   const box = boxOf(element)
   const zoom = zoomOf(section)
@@ -129,10 +157,12 @@ const copy = (
     "position:static;margin:0;inset:auto;translate:none;transform:none;rotate:none;scale:none;clip-path:none",
     "opacity:1;visibility:visible;max-width:none;animation:none",
     `display:${computed.display === "inline" ? "block" : computed.display};flex-direction:${computed.flexDirection};gap:${computed.gap}`,
+    exact ? `grid-template-columns:${computed.gridTemplateColumns};align-items:${computed.alignItems};padding:${computed.padding}` : "",
     `width:${box.width / zoom}px;height:${box.height / zoom}px;zoom:${zoom}`,
     `font-size:${computed.fontSize};font-weight:${computed.fontWeight};line-height:${computed.lineHeight};color:${computed.color}`,
     frame ? "background:transparent;box-shadow:none" : "",
   ].join(";")
+  if (exact) bake(element, face)
   holder.append(face)
   return { holder, face }
 }
@@ -172,9 +202,8 @@ interface Brackets {
 
 const bracketsIn = (section: HTMLElement): Brackets | null => {
   const intro = [...section.querySelectorAll<HTMLElement>(".intro-br")]
-  if (intro.length === 2 && intro[0]!.parentElement !== null) {
-    return { open: intro[0]!, close: intro[1]!, text: intro[0]!.parentElement }
-  }
+  const year = section.querySelector<HTMLElement>(".intro-text")
+  if (intro.length === 2 && year !== null) return { open: intro[0]!, close: intro[1]!, text: year }
   const link = shown(section, ".br")[0]
   if (link === undefined) return null
   const part = (name: string): HTMLElement | null => link.querySelector<HTMLElement>(`:scope > .${name}`)
@@ -303,9 +332,9 @@ const sheet = (stage: Stage): Handoff => {
   return { timeline, handed, buildAt: 0.35 }
 }
 
-// 最初の画面 → 書いた文字: 年を囲む括弧の中で、年が後ろから 1 文字ずつ消えてカーソルだけになり (「[|]」)、
-// 括弧とカーソルがそのまま大きな数字の位置へ移る。数字はそこから回り出す (motion.ts のリール)。
-// 背景は、年のところから左右へ開いて次の画面になる。
+// 最初の画面 → 書いた文字: 年を囲む括弧は、次の画面の数字を囲む位置へまっすぐ運ぶ (寄ってから広がる、のように行き来させない)。
+// 運ぶあいだに、括弧の中の年は後ろから 1 文字ずつ消えてカーソルだけになり (「[|]」)、着いたところで数字が回り出す
+// (motion.ts のリール)。背景は、年のところから左右へ開いて次の画面になる。
 const gate: Make = (stage) => {
   const { from, to, layer, view } = stage
   const source = bracketsIn(from)
@@ -313,19 +342,9 @@ const gate: Make = (stage) => {
   const reels = to.querySelector<HTMLElement>(".mega [data-reel]")
   const caret = to.querySelector<HTMLElement>(".mega .reel-caret")
   if (source === null || target === null || reels === null || caret === null) return null
-  const yearNode = [...source.text.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
-  if (yearNode === undefined || !source.open.classList.contains("intro-br")) return null
-  const yearText = yearNode.textContent?.trim() ?? ""
-  const range = document.createRange()
-  range.selectNodeContents(yearNode)
-  const yearBox = range.getBoundingClientRect()
-
-  // 降り立つ先は、次の画面の括弧とカーソルの、その時々の位置。進むときは数字の幅が 0 (「[|]」) のまま動かない。
-  // 戻るときは数字が縮んでいく途中なので、測り直さないと、括弧が先に真ん中へ飛んで数字に重なる。
-  const landingNow = () => ({ open: boxOf(target.open), close: boxOf(target.close), caret: boxOf(caret) })
-  reels.style.width = "0px"
-  const landing = landingNow()
-  reels.style.width = ""
+  if (!source.open.classList.contains("intro-br")) return null
+  const yearText = source.text.textContent?.trim() ?? ""
+  const yearBox = boxOf(source.text)
 
   const duration = 1.1
   const startSize = fontPx(source.open, from)
@@ -334,15 +353,16 @@ const gate: Make = (stage) => {
     const ghost = glyph(layer, side === "open" ? "[" : "]", target[side], to, endSize)
     ghost.element.style.color = colorOf(source[side])
     const width = (size: number): number => (ghost.width * size) / ghost.size
-    const start = boxOf(source[side])
+    const [start, end] = [boxOf(source[side]), boxOf(target[side])]
     return {
       side,
       ghost,
       start: { x: start.left + (start.width - width(startSize)) / 2, y: center(start).y - startSize / 2 },
-      end: (box: Box) => ({ x: box.left + (box.width - width(endSize)) / 2, y: center(box).y - endSize / 2 }),
+      end: { x: end.left + (end.width - width(endSize)) / 2, y: center(end).y - endSize / 2 },
     }
   })
 
+  // 年の影は、開き括弧の右に付いたまま運ぶ。文字の大きさは括弧と同じ割合で変える。
   const textSize = fontPx(source.text, from)
   const typed = glyph(layer, yearText, source.text, from, textSize)
   const widths = [...yearText].map((_, count) => {
@@ -351,44 +371,40 @@ const gate: Make = (stage) => {
   })
   widths.push(typed.width)
   typed.element.textContent = yearText
+  const textEnd = boxOf(target.text)
+  const year = { x: yearBox.left, y: center(yearBox).y - textSize / 2 }
+  const land = { x: textEnd.left, y: center(textEnd).y - (textSize * endSize) / startSize / 2 }
 
   const caretColor = getComputedStyle(caret).backgroundColor
   const cursor = block(layer, { left: 0, top: 0, width: 1, height: 1 }, `background:${caretColor}`)
-  const startCaret = { width: Math.max(2, textSize * 0.05), height: textSize * 0.7, gap: textSize * 0.03 }
-  const year = { x: yearBox.left, y: center(yearBox).y - textSize / 2 }
   const middle = center(yearBox).x
 
   const timeline = gsap.timeline({ paused: true })
   timeline.set(to, { zIndex: 2 }, 0)
   timeline.set(source.text, { autoAlpha: 0 }, FIRST)
+  timeline.set(from.querySelector(".intro-caret"), { autoAlpha: 0 }, FIRST)
   for (const side of ["open", "close"] as const) timeline.set(target[side], { autoAlpha: 0 }, FIRST)
   timeline.set(caret, { autoAlpha: 0 }, FIRST)
 
   drive(timeline, 0, duration, (t) => {
-    // 年を消すあいだ (t の前半) は最初の画面の大きさのまま。消えた文字の分だけ、閉じ括弧とカーソルが左へ寄る。
-    const left = Math.round(yearText.length * (1 - clamp01(t / 0.42)))
-    const appear = clamp01(t / 0.08)
-    const caretX = year.x + widths[left]! + startCaret.gap * appear
-    const shift = typed.width - widths[left]! - (startCaret.width + startCaret.gap * 2) * appear
-    const move = settle(clamp01((t - 0.12) / 0.88))
+    const move = settle(clamp01(t / 0.92))
     const size = lerp(startSize, endSize, move)
-    const land = move > 0 ? landingNow() : landing
-    for (const mark of marks) {
-      const x = mark.side === "open" ? mark.start.x : mark.start.x - shift
-      const end = mark.end(land[mark.side])
-      pose(mark.ghost, lerp(x, end.x, move), lerp(mark.start.y, end.y, move), size)
-    }
+    for (const mark of marks) pose(mark.ghost, lerp(mark.start.x, mark.end.x, move), lerp(mark.start.y, mark.end.y, move), size)
+    // 年を消すあいだも括弧は動きを止めない。消えた文字の分は、括弧のあいだが空いていく。
+    const left = Math.round(yearText.length * (1 - clamp01((t - 0.04) / 0.42)))
+    const scale = size / startSize
+    const x = lerp(year.x, land.x, move)
+    const y = lerp(year.y, land.y, move)
     typed.element.textContent = yearText.slice(0, left)
-    pose(typed, lerp(year.x, land.caret.left, move), lerp(year.y, center(land.caret).y - textSize / 2, move), lerp(textSize, endSize, move))
-    const width = lerp(startCaret.width, land.caret.width, move)
-    const height = lerp(startCaret.height, land.caret.height, move)
+    pose(typed, x, y, textSize * scale)
+    const height = textSize * scale * 0.72
     place(cursor, {
-      left: lerp(caretX, land.caret.left, move),
-      top: lerp(center(yearBox).y, center(land.caret).y, move) - height / 2,
-      width,
+      left: x + (widths[left]! + textSize * 0.03) * scale,
+      top: y + (textSize * scale - height) / 2,
+      width: Math.max(2, textSize * scale * 0.05),
       height,
     })
-    cursor.style.opacity = String(appear)
+    cursor.style.opacity = String(clamp01(t / 0.06) * (1 - clamp01((t - 0.86) / 0.14)))
     const out = settle(clamp01(t / 0.9))
     clip(to, between(lerp(middle, 0, out), lerp(middle, view.width, out), view))
   })
@@ -409,7 +425,7 @@ const gate: Make = (stage) => {
     )
   }
   timeline.to(contentOf(from), { autoAlpha: 0, duration: 0.35, ease: "power1.out" }, 0)
-  return { timeline, handed: [target.open, target.close, target.text], buildAt: duration - 0.1 }
+  return { timeline, handed: [target.open, target.close, target.text], buildAt: duration - 0.15 }
 }
 
 // 書いた文字 → ページ: 青い画面が細い帯に縮んで次の画面の見出しにかぶさり、帯が左からはがれて、灰色の地と見出しが出てくる。
@@ -435,23 +451,65 @@ const bandWipe: Make = ({ from, to, view }) => {
   return { timeline, handed: [title], buildAt: 0.25 }
 }
 
-// ページ → 書いた日: 前の画面が、壁に掛けた暦をめくるように上へめくれて、下から暦の画面が出てくる。
-const flipUp: Make = (stage) => {
-  const { from, to } = stage
+// ページ → 書いた日: 暦のマスの形で次の画面の色が広がり、ページのタイルは縮んで、たくさん書いた日のマスに収まる。
+const tilesToCells: Make = (stage) => {
+  const { from, to, layer, view, phone } = stage
+  const faces = shown(from, ".tiles .tile-link").slice(0, phone ? 4 : 8)
+  const cells = [...to.querySelectorAll<HTMLElement>(".cell")]
+  if (faces.length === 0 || cells.length === 0) return null
+  const strong = cells.filter((cell) => cell.classList.contains("l4") && !cell.classList.contains("cell-top"))
+  const top = to.querySelector<HTMLElement>(".cell-top") ?? strong[0] ?? cells[0]!
+  const picks = [top, ...spread(strong, faces.length - 1)]
   const timeline = gsap.timeline({ paused: true })
-  timeline.set(from, { zIndex: 2, transformPerspective: 1800, transformOrigin: "50% 0%", backfaceVisibility: "hidden" }, 0)
-  timeline.set(to, { zIndex: 1 }, 0)
-  timeline.to(from, { rotationX: 100, duration: 1.05, ease: "power2.out" }, 0)
-  // 明るさは始めの値も書く。filter: none から補間すると、GSAP は明るさ 0 から始めてしまう。
-  timeline.fromTo(from, { filter: "brightness(1)" }, { filter: "brightness(0.72)", duration: 1.05, ease: "power2.out" }, 0)
-  timeline.fromTo(
-    to,
-    { scale: 0.97, filter: "brightness(0.82)" },
-    { scale: 1, filter: "brightness(1)", duration: 1.05, ease: "power1.inOut", immediateRender: false },
-    0,
-  )
-  const handed = carryBrackets(timeline, stage, 0.1, 0.95)
-  return { timeline, handed, buildAt: 0.35 }
+  swap(timeline, stage, 0.8)
+
+  const columns = phone ? 6 : 12
+  const size = Math.ceil(view.width / columns)
+  const origin = center(boxOf(faces[0]!))
+  const far = Math.hypot(view.width, view.height)
+  const color = backgroundOf(to)
+  const squares: HTMLElement[] = []
+  for (let row = 0; row * size < view.height; row++) {
+    for (let column = 0; column < columns; column++) {
+      const square = block(layer, { left: column * size, top: row * size, width: size + 1, height: size + 1 }, `background:${color}`)
+      gsap.set(square, { scale: 0 })
+      const distance = Math.hypot(column * size + size / 2 - origin.x, row * size + size / 2 - origin.y) / far
+      timeline.to(square, { scale: 1, duration: 0.45, ease: "power2.out" }, 0.05 + distance * 0.32)
+      squares.push(square)
+    }
+  }
+  timeline.set(squares, { autoAlpha: 0 }, 0.82)
+
+  for (const [index, face] of faces.entries()) {
+    const target = boxOf(picks[index] ?? top)
+    const start = boxOf(face)
+    const ghost = copy(layer, face, from)
+    ghost.holder.style.borderRadius = "4px"
+    ghost.holder.style.overflow = "hidden"
+    const fill = document.createElement("div")
+    fill.className = "ghost-fill"
+    fill.style.background = backgroundOf(picks[index] ?? top)
+    fill.style.opacity = "0"
+    ghost.holder.append(fill)
+    const at = 0.04 + index * 0.03
+    timeline.set(face, { autoAlpha: 0 }, FIRST)
+    timeline.to(
+      ghost.holder,
+      {
+        x: target.left - start.left,
+        y: target.top - start.top,
+        scaleX: target.width / start.width,
+        scaleY: target.height / start.height,
+        transformOrigin: "0 0",
+        duration: 0.95,
+        ease: SETTLE,
+      },
+      at,
+    )
+    timeline.to(fill, { opacity: 1, duration: 0.45, ease: "power1.in" }, at + 0.06)
+    timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.2, ease: "none" }, at + 0.96)
+  }
+  return { timeline, handed: [], buildAt: 0.72 }
 }
 
 // 書いた日 → 月と曜日: 12 か月の柱が、左の月から順に下から伸びて、次の画面になる。
@@ -561,9 +619,10 @@ const cardToHeadline: Make = (stage) => {
   return { timeline, handed, buildAt: 0.3 }
 }
 
-// 読まれた → 議論: 読まれたページの一覧の行が、次の画面の、同じ場所にあるページの一覧の行へ移る。
-// 次の画面は、上の行から順に書かれていくように見える。
-const rowsToRows: Make = ({ from, to, layer, view, phone }) => {
+// 読まれた → 議論: 読まれたページの一覧の文字が、後ろから 1 文字ずつ消える。そのあと、次の画面の一覧の文字が、
+// 左から 1 文字ずつ打たれて出てくる。次の画面は、上の行から順に書かれていくように見える。
+// 行の写しは画面の上の層に置くので、次の画面を切り抜いているあいだも、消す・打つところは隠れない。
+const rowsRetyped: Make = ({ from, to, layer, view, phone }) => {
   const items = shown(from, ".list li")
   const targets = shown(to, ".discuss .list li")
   if (items.length === 0 || targets.length === 0) return null
@@ -573,32 +632,23 @@ const rowsToRows: Make = ({ from, to, layer, view, phone }) => {
   drive(timeline, 0, 1.05, (t) =>
     clip(to, rows(Array.from({ length: count }, (_, row) => settle(clamp01((t - row * 0.04) / 0.62))), view)),
   )
-  const moved = items.slice(0, targets.length)
-  for (const [index, item] of moved.entries()) {
-    const target = targets[index]!
-    const start = boxOf(item)
-    const end = boxOf(target)
-    const ghost = copy(layer, item, from, { context: item.parentElement?.className ?? "list" })
-    const at = 0.04 + index * 0.05
+  let erased = 0
+  for (const [index, item] of items.entries()) {
+    const ghost = copy(layer, item, from, { context: item.parentElement?.className ?? "list", exact: true })
     timeline.set(item, { autoAlpha: 0 }, FIRST)
-    timeline.set(target, { autoAlpha: 0 }, FIRST)
-    timeline.to(
-      ghost.holder,
-      {
-        x: end.left - start.left,
-        y: end.top - start.top,
-        scale: end.height / start.height,
-        transformOrigin: "0 0",
-        duration: 0.95,
-        ease: SETTLE,
-      },
-      at,
-    )
-    timeline.to(ghost.holder, { autoAlpha: 0, duration: 0.3, ease: "none" }, at + 0.75)
-    timeline.to(target, { autoAlpha: 1, duration: 0.3, ease: "none" }, at + 0.75)
+    const chars = splitChars(ghost.face)
+    erased = Math.max(erased, typeOut(timeline, chars, 0.02 + index * 0.03, { every: 0.4 / Math.max(chars.length, 1), salt: index }).end)
+    timeline.set(ghost.holder, { autoAlpha: 0 }, erased + 0.02)
   }
-  for (const item of items.slice(targets.length)) timeline.to(item, { autoAlpha: 0, duration: 0.3, ease: "power1.out" }, 0)
-  return { timeline, handed: targets.slice(0, moved.length), buildAt: 0.35 }
+  for (const [index, target] of targets.entries()) {
+    const ghost = copy(layer, target, to, { context: target.parentElement?.className ?? "list", exact: true })
+    const chars = splitChars(ghost.face)
+    const typed = typeIn(timeline, chars, 0.44 + index * 0.04, { every: 0.5 / Math.max(chars.length, 1), salt: index + 7, linger: 0 })
+    timeline.set(target, { autoAlpha: 0 }, FIRST)
+    timeline.set(target, { autoAlpha: 1 }, Math.max(typed.end, 1.05))
+    timeline.set(ghost.holder, { autoAlpha: 0 }, Math.max(typed.end, 1.05))
+  }
+  return { timeline, handed: targets, buildAt: 0.35 }
 }
 
 // 議論 → スクリプト: 見出しのリンクの横にあったカーソルが画面の高さまで伸び、左から右へ走って、コードの画面を書き出す。
@@ -659,33 +709,6 @@ const linesToBars: Make = ({ from, to, layer }) => {
     handed.push(row, fill)
   }
   return { timeline, handed, buildAt: 0.35 }
-}
-
-// プロジェクト → 記法: 横の棒が、字下げの深さの棒と、記法の表の罫線になる。次の画面は斜めに入る。
-const barsToIndents: Make = ({ from, to, layer, view }) => {
-  const bars = shown(from, ".hbars .hbar-fill")
-  const indents = shown(to, ".indents .hbar-fill").map(boxOf)
-  const rules = shown(to, ".n-rows li").map((row): Box => {
-    const box = boxOf(row)
-    return { left: box.left, top: box.bottom - 2, width: box.width, height: 2 }
-  })
-  const targets = [...indents, ...rules]
-  if (bars.length === 0 || targets.length === 0) return null
-  const timeline = gsap.timeline({ paused: true })
-  timeline.set(to, { zIndex: 2 }, 0)
-  drive(timeline, 0, 1.05, (t) => clip(to, diagonal(t, view)), SETTLE)
-  for (const [index, bar] of bars.entries()) {
-    const target = targets[index % targets.length]!
-    const ghost = block(layer, boxOf(bar), `background:${backgroundOf(bar)};border-radius:7px`)
-    timeline.set(bar, { autoAlpha: 0 }, FIRST)
-    timeline.to(
-      ghost,
-      { left: target.left, top: target.top, width: target.width, height: target.height, duration: 0.95, ease: SETTLE },
-      0.03 + index * 0.04,
-    )
-    timeline.to(ghost, { autoAlpha: 0, duration: 0.25, ease: "none" }, 1)
-  }
-  return { timeline, handed: [], buildAt: 0.35 }
 }
 
 // 記法 → 一行: 記法の 2 枚のカードが、形を変えながら一行の 3 枚のカードになる。
@@ -798,16 +821,15 @@ const cardToCanvas: Make = ({ from, to, layer }) => {
 const PAIRS: Readonly<Record<string, Make>> = {
   "intro>chars": gate,
   "chars>pages": bandWipe,
-  "pages>calendar": flipUp,
+  "pages>calendar": tilesToCells,
   "calendar>rhythm": monthColumns,
   "rhythm>hours": barToRing,
   "hours>topics": spokesToRays,
   "topics>linked": chipsToNodes,
   "linked>viewed": cardToHeadline,
-  "viewed>discussions": rowsToRows,
+  "viewed>discussions": rowsRetyped,
   "discussions>scripts": caretSweep,
   "scripts>projects": linesToBars,
-  "projects>notation": barsToIndents,
   "notation>lines": cardsToCards,
   "lines>people": cardsToFaces,
   "people>summary": closeBrackets,

@@ -4,7 +4,6 @@ import {
   between,
   clearOf,
   columns,
-  diagonal,
   fromLeft,
   rays,
   rows,
@@ -54,16 +53,6 @@ describe("rows", () => {
       [0, 600],
       [0, 600],
     ])
-  })
-})
-
-describe("diagonal", () => {
-  it("始めは左下の角にも届かず、終わりは右上の角を越える", () => {
-    const start = pairs(diagonal(0, view))
-    expect(start[1]![0]).toBeLessThanOrEqual(0)
-    expect(start[2]![0]).toBeLessThanOrEqual(0)
-    const end = pairs(diagonal(1, view))
-    expect(end[1]![0]).toBeGreaterThanOrEqual(view.width)
   })
 })
 

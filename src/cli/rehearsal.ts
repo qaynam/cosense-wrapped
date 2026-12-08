@@ -33,7 +33,7 @@ export const rehearseCollect = (input: WrappedInput, paced: boolean): Effect.Eff
       ["links", 8],
       ["userPages", input.projects.length],
       ["names", 4],
-      ["photo", 1],
+      ["photo", 1 + Object.keys(input.iconImages).length],
     ]
     for (const [step, total] of steps) {
       yield* emit(CollectEvent.StepStarted({ step, total }))

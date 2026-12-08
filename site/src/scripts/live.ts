@@ -1,5 +1,5 @@
 // 画面の中で、自分のデータが触ると動くところ。ゆっくり揺れる・漂う・流れる動きは CSS (wrapped.css) に置いている。
-import type { WrappedData } from "../../../src/model/wrapped"
+import type { PageRef, PreviewLine, WrappedData } from "../../../src/model/wrapped"
 import { num } from "./slides/format"
 import { piecesOf } from "./slides/notation"
 
@@ -21,55 +21,6 @@ const HOLD_SLOP_PX = 10
 // 札が寄ってくる範囲と、一番近いときに動く量 (px)。見出しが読みにくくならないよう、小さく抑える。
 const PULL_RADIUS = 180
 const PULL_PX = 14
-
-const dateLabel = (year: number, index: number): string => {
-  const date = new Date(Date.UTC(year, 0, 1 + index))
-  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`
-}
-
-const peekAt = (data: WrappedData, slide: HTMLElement) => {
-  const card = document.createElement("div")
-  card.className = "peek"
-  card.setAttribute("aria-hidden", "true")
-  slide.append(card)
-  let shownCell: HTMLElement | null = null
-
-  const show = (cell: HTMLElement): void => {
-    if (cell === shownCell) return
-    shownCell?.classList.remove("is-peeked")
-    shownCell = cell
-    cell.classList.add("is-peeked")
-    const index = Number(cell.dataset.day)
-    const chars = data.charsByDayOfYear[index] ?? 0
-    const titles = data.titlesByDayOfYear[index] ?? []
-    const head = document.createElement("p")
-    const day = document.createElement("b")
-    day.textContent = dateLabel(data.year, index)
-    head.append(day, chars > 0 ? ` ${num(chars)}文字` : " 書かなかった日")
-    const list = document.createElement("ul")
-    for (const title of titles) {
-      const item = document.createElement("li")
-      item.textContent = title
-      list.append(item)
-    }
-    card.replaceChildren(head, ...(titles.length > 0 ? [list] : []))
-    const box = cell.getBoundingClientRect()
-    const width = card.offsetWidth
-    const left = Math.min(window.innerWidth - width - 8, Math.max(8, box.left + box.width / 2 - width / 2))
-    const above = box.top - card.offsetHeight - 10
-    card.style.left = `${left}px`
-    card.style.top = `${above > 8 ? above : box.bottom + 10}px`
-    card.classList.add("is-shown")
-  }
-
-  const hide = (): void => {
-    shownCell?.classList.remove("is-peeked")
-    shownCell = null
-    card.classList.remove("is-shown")
-  }
-
-  return { show, hide }
-}
 
 interface HoldHandlers {
   readonly press?: (at: Point) => void
@@ -128,42 +79,192 @@ const watchHold = (area: HTMLElement, on: HoldHandlers): (() => boolean) => {
   return () => held
 }
 
-const cellAt = (x: number, y: number): HTMLElement | null => {
-  const found = document.elementFromPoint(x, y)
-  return found instanceof HTMLElement && found.matches(".cell") ? found : null
-}
-
 interface Watched {
   readonly holding: () => boolean
   readonly reset: () => void
 }
 
-const setupPeek = (data: WrappedData, slide: HTMLElement): Watched | null => {
-  const calendar = slide.querySelector<HTMLElement>(".calendar")
-  if (calendar === null) return null
-  const peek = peekAt(data, slide)
-  const showAt = (at: Point): void => {
-    const cell = cellAt(at.x, at.y)
-    if (cell !== null) peek.show(cell)
+const dateLabel = (year: number, index: number): string => {
+  const date = new Date(Date.UTC(year, 0, 1 + index))
+  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`
+}
+
+const pageLinks = (pages: readonly PageRef[]): HTMLUListElement => {
+  const list = document.createElement("ul")
+  for (const page of pages) {
+    const item = document.createElement("li")
+    const link = document.createElement("a")
+    link.href = page.url
+    link.target = "_blank"
+    link.rel = "noopener noreferrer"
+    link.textContent = page.title
+    item.append(link)
+    list.append(item)
+  }
+  return list
+}
+
+interface TipSpots {
+  readonly area: Element
+  // 触れたところにある、札を出す場所。
+  readonly spotOf: (target: Element) => Element | null
+  // 札を付ける位置。細い棒は当たりの場所と見えている形が違うので、見えている形に付ける。
+  readonly anchorOf: (spot: Element) => Element
+  readonly fill: (spot: Element) => readonly Node[]
+}
+
+// 暦のマスや時計の棒に置くと出る札。マウスは置いたあいだだけ出し、クリックすると出たままにして、中のページを開けるようにする。
+// 指は長く押すと出し、離すかタップすると出たままにする。出たままの札は、ほかのところを押すか Esc で消える。
+const setupTip = (slide: HTMLElement, spots: TipSpots): Watched => {
+  const card = document.createElement("div")
+  card.className = "peek"
+  card.setAttribute("aria-hidden", "true")
+  slide.append(card)
+  let shown: Element | null = null
+  let pinned = false
+  let held = false
+
+  const show = (spot: Element): void => {
+    if (spot === shown) return
+    shown?.classList.remove("is-peeked")
+    spots.anchorOf(shown ?? spot).classList.remove("is-peeked")
+    shown = spot
+    spot.classList.add("is-peeked")
+    spots.anchorOf(spot).classList.add("is-peeked")
+    card.replaceChildren(...spots.fill(spot))
+    const box = spots.anchorOf(spot).getBoundingClientRect()
+    const width = card.offsetWidth
+    const left = Math.min(window.innerWidth - width - 8, Math.max(8, box.left + box.width / 2 - width / 2))
+    const above = box.top - card.offsetHeight - 10
+    card.style.left = `${left}px`
+    card.style.top = `${above > 8 ? above : Math.min(window.innerHeight - card.offsetHeight - 8, box.bottom + 10)}px`
+    card.classList.add("is-shown")
   }
 
-  calendar.addEventListener("pointermove", (event) => {
-    if (event.pointerType !== "mouse") return
-    // マスのすき間では消さない。消すと、マスからマスへ動かすたびに点滅する。
-    if (event.target instanceof HTMLElement && event.target.matches(".cell")) peek.show(event.target)
+  const hide = (): void => {
+    if (shown !== null) {
+      shown.classList.remove("is-peeked")
+      spots.anchorOf(shown).classList.remove("is-peeked")
+    }
+    shown = null
+    pinned = false
+    held = false
+    card.classList.remove("is-shown", "is-pinned")
+    card.setAttribute("aria-hidden", "true")
+  }
+
+  const pin = (spot: Element): void => {
+    show(spot)
+    pinned = true
+    card.classList.add("is-pinned")
+    card.removeAttribute("aria-hidden")
+  }
+
+  const spotAt = (at: Point): Element | null => {
+    const found = document.elementFromPoint(at.x, at.y)
+    return found === null ? null : spots.spotOf(found)
+  }
+
+  spots.area.addEventListener("pointermove", (event) => {
+    if (!(event instanceof PointerEvent) || event.pointerType !== "mouse" || pinned) return
+    // すき間では消さない。消すと、マスからマスへ動かすたびに点滅する。
+    const spot = event.target instanceof Element ? spots.spotOf(event.target) : null
+    if (spot !== null) show(spot)
   })
-  calendar.addEventListener("pointerleave", (event) => {
-    if (event.pointerType === "mouse") peek.hide()
+  spots.area.addEventListener("pointerleave", (event) => {
+    if (event instanceof PointerEvent && event.pointerType === "mouse" && !pinned) hide()
   })
 
-  const holding = watchHold(calendar, {
-    hold: showAt,
-    move: (at, held) => {
-      if (held) showAt(at)
+  // 画面を送るクリックより先に受ける。出たままの札があるあいだの押し下げは、札を閉じるか、別の場所へ付け替えるだけにする。
+  window.addEventListener(
+    "click",
+    (event) => {
+      if (!slide.classList.contains("is-active") || !(event.target instanceof Element)) return
+      const target = event.target
+      if (card.contains(target)) {
+        if (target.closest("a") === null) event.preventDefault()
+        return
+      }
+      const spot = spots.spotOf(target)
+      if (spot !== null) {
+        event.preventDefault()
+        pin(spot)
+        return
+      }
+      if (pinned) {
+        event.preventDefault()
+        hide()
+      }
     },
-    release: peek.hide,
+    true,
+  )
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && pinned) hide()
   })
-  return { holding, reset: peek.hide }
+
+  const holding = watchHold(spots.area as HTMLElement, {
+    hold: (at) => {
+      const spot = spotAt(at)
+      if (spot === null) return
+      held = true
+      show(spot)
+    },
+    move: (at, isHeld) => {
+      const spot = isHeld ? spotAt(at) : null
+      if (spot !== null) show(spot)
+    },
+    // 長く押して離したら、出たままにする。離した指で、札の中のページを開けるようにするため。
+    release: () => {
+      if (held && shown !== null) pin(shown)
+      else if (!pinned) hide()
+      held = false
+    },
+  })
+  return { holding, reset: hide }
+}
+
+const setupCalendarTip = (data: WrappedData, slide: HTMLElement): Watched | null => {
+  const calendar = slide.querySelector(".calendar")
+  if (calendar === null) return null
+  return setupTip(slide, {
+    area: calendar,
+    spotOf: (target) => target.closest(".cell"),
+    anchorOf: (spot) => spot,
+    fill: (spot) => {
+      const index = Number((spot as HTMLElement).dataset.day)
+      const chars = data.charsByDayOfYear[index] ?? 0
+      const pages = data.pagesByDayOfYear[index] ?? []
+      const head = document.createElement("p")
+      const day = document.createElement("b")
+      day.textContent = dateLabel(data.year, index)
+      head.append(day, chars > 0 ? ` ${num(chars)}文字` : " 書かなかった日")
+      return [head, ...(pages.length > 0 ? [pageLinks(pages)] : [])]
+    },
+  })
+}
+
+const setupClockTip = (data: WrappedData, slide: HTMLElement): Watched | null => {
+  const clock = slide.querySelector(".clock")
+  if (clock === null) return null
+  return setupTip(slide, {
+    area: clock,
+    spotOf: (target) => target.closest(".hour-hit"),
+    anchorOf: (spot) => slide.querySelector(`.spoke[data-hour="${(spot as SVGElement).dataset.hour}"]`) ?? spot,
+    fill: (spot) => {
+      const hour = Number((spot as SVGElement).dataset.hour)
+      const chars = data.charsByHour[hour] ?? 0
+      const pages = data.pagesByHour[hour] ?? []
+      const head = document.createElement("p")
+      const label = document.createElement("b")
+      label.textContent = `${hour}時台`
+      head.append(label, chars > 0 ? ` ${num(chars)}文字` : " 書かなかった時間")
+      if (pages.length === 0) return [head]
+      const sub = document.createElement("p")
+      sub.className = "peek-sub"
+      sub.textContent = "この時間によく書いたページ"
+      return [head, sub, pageLinks(pages)]
+    },
+  })
 }
 
 // 指やマウスの近くの札を、少しだけそちらへ寄せる。寄せた量を覚えておき、札のもとの位置は見えている位置から差し引いて求める。
@@ -218,9 +319,19 @@ const setupPull = (slide: HTMLElement): Watched => {
   return { holding, reset: leave }
 }
 
-// 読まれたページの名前に指やマウスを置くと、そのページの始めの行を、Cosense のリンクの見本のように出す。
-const setupPreview = (data: WrappedData, slide: HTMLElement): Watched | null => {
-  const spots = [...slide.querySelectorAll<HTMLElement>("[data-preview]")]
+interface PreviewOf {
+  readonly title: string
+  readonly preview: readonly PreviewLine[]
+}
+
+// ページの名前に指やマウスを置くと、そのページの始めの行を、Cosense のリンクの見本のように出す。
+// 読まれたページの一覧 (data-preview) と、つながりの図のまわりのページ (data-linking) で使う。
+const setupPreview = (
+  slide: HTMLElement,
+  selector: string,
+  entryOf: (spot: HTMLElement) => PreviewOf | undefined,
+): Watched | null => {
+  const spots = [...slide.querySelectorAll<HTMLElement>(selector)]
   if (spots.length === 0) return null
   const card = document.createElement("div")
   card.className = "card page-peek"
@@ -247,28 +358,31 @@ const setupPreview = (data: WrappedData, slide: HTMLElement): Watched | null => 
 
   const show = (spot: HTMLElement): void => {
     if (spot === shownSpot) return
-    const entry = data.mostViewed[Number(spot.dataset.preview)]
+    const entry = entryOf(spot)
     if (entry === undefined) return
     shownSpot?.classList.remove("is-peeked")
     shownSpot = spot
     spot.classList.add("is-peeked")
     const title = document.createElement("p")
     title.className = "card-title"
-    title.textContent = entry.item.title
+    title.textContent = entry.title
     const list = document.createElement("ul")
     for (const line of entry.preview) list.append(lineOf(line.text, line.indent))
     const empty = document.createElement("p")
     empty.className = "page-peek-empty"
     empty.textContent = "文字の行はありませんでした"
     card.replaceChildren(title, entry.preview.length > 0 ? list : empty)
-    // 一覧は画面の右にあるので、カードは行の左に出す。左に入らなければ、名前の上か下に出す。
+    // 画面の右半分にある名前には左に、左半分にある名前には右に出す。横に入らなければ、名前の上か下に出す。
     // 一覧の行は順位の数字ごと避ける。見出しは、左の列の全体でなく、ページ名のところに付ける。
-    const box = (spot instanceof HTMLLIElement ? spot : (spot.querySelector("a") ?? spot)).getBoundingClientRect()
+    const box = (spot instanceof HTMLLIElement || spot.matches("a") ? spot : (spot.querySelector("a") ?? spot)).getBoundingClientRect()
     const width = card.offsetWidth
     const height = card.offsetHeight
     const besideLeft = box.left - width - 16
-    if (besideLeft >= 8) {
-      card.style.left = `${besideLeft}px`
+    const besideRight = box.right + 16
+    const toLeft = box.left + box.width / 2 > window.innerWidth / 2
+    const beside = toLeft ? (besideLeft >= 8 ? besideLeft : null) : besideRight + width <= window.innerWidth - 8 ? besideRight : null
+    if (beside !== null) {
+      card.style.left = `${beside}px`
       card.style.top = `${Math.min(window.innerHeight - height - 8, Math.max(8, box.top + box.height / 2 - height / 2))}px`
     } else {
       const above = box.top - height - 10
@@ -286,7 +400,7 @@ const setupPreview = (data: WrappedData, slide: HTMLElement): Watched | null => 
 
   const spotAt = (at: Point): HTMLElement | null => {
     const found = document.elementFromPoint(at.x, at.y)
-    return found instanceof Element ? found.closest<HTMLElement>("[data-preview]") : null
+    return found instanceof Element ? found.closest<HTMLElement>(selector) : null
   }
 
   for (const spot of spots) {
@@ -312,7 +426,7 @@ const setupPreview = (data: WrappedData, slide: HTMLElement): Watched | null => 
   slide.addEventListener(
     "click",
     (event) => {
-      if (holding() && event.target instanceof Element && event.target.closest("[data-preview]") !== null) event.preventDefault()
+      if (holding() && event.target instanceof Element && event.target.closest(selector) !== null) event.preventDefault()
     },
     true,
   )
@@ -380,14 +494,26 @@ const setupCaret = (slide: HTMLElement): Watched | null => {
 }
 
 export const setupLive = (sections: readonly HTMLElement[], data: WrappedData): Live => {
-  const calendar = sections.find((section) => section.id === "calendar")
-  const topics = sections.find((section) => section.id === "topics")
-  const viewed = sections.find((section) => section.id === "viewed")
-  const scripts = sections.find((section) => section.id === "scripts")
+  const section = (id: string): HTMLElement | undefined => sections.find((candidate) => candidate.id === id)
+  const calendar = section("calendar")
+  const hours = section("hours")
+  const topics = section("topics")
+  const linked = section("linked")
+  const viewed = section("viewed")
+  const scripts = section("scripts")
   const watched = [
-    calendar === undefined ? null : setupPeek(data, calendar),
+    calendar === undefined ? null : setupCalendarTip(data, calendar),
+    hours === undefined ? null : setupClockTip(data, hours),
     topics === undefined ? null : setupPull(topics),
-    viewed === undefined ? null : setupPreview(data, viewed),
+    linked === undefined
+      ? null
+      : setupPreview(linked, "[data-linking]", (spot) => data.mostLinked[0]?.linkedFrom[Number(spot.dataset.linking)]),
+    viewed === undefined
+      ? null
+      : setupPreview(viewed, "[data-preview]", (spot) => {
+          const entry = data.mostViewed[Number(spot.dataset.preview)]
+          return entry === undefined ? undefined : { title: entry.item.title, preview: entry.preview }
+        }),
     scripts === undefined ? null : setupCaret(scripts),
   ].filter((part) => part !== null)
   return {

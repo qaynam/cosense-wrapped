@@ -1,7 +1,7 @@
 // プロジェクトも人もページも、すべて架空。実データから作った例は、公開するリポジトリに入れられないため。
-import type { Me, PageKey, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
+import type { IncomingLinks, Me, PageKey, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
 import { pageKey } from "../model/source.js"
-import { LINK_CANDIDATES, mineThisYear, ownPagesWrittenThisYear } from "./analyze.js"
+import { iconKey, LINK_CANDIDATES, LINKING_PAGES, mineThisYear, ownPagesWrittenThisYear } from "./analyze.js"
 
 // 似顔絵の写真は使えない (実在の人に見える) ので、色と形だけで描いたアバターにする。
 const AVATAR_SVG = [
@@ -225,12 +225,40 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
     ]),
   )
 
+  // 年が明けてすぐの一行を、アイコンの記法から始める。最初の一行のカードで、アイコンが画像で出るところを見せるため。
+  const newYear = start + 60
+  pages.push({
+    project: "tsumugi-notes",
+    id: `demo-page-${String(pages.length + 1).padStart(4, "0")}`,
+    title: "書き初め",
+    created: newYear,
+    updated: newYear,
+    views: 12,
+    linkedFromCount: 1,
+    creatorId: ME.id,
+    lines: ["書き初め", `${iconOf(ME.name)} 今年も、思いついたことはまずここに書く`].map((text) => ({
+      id: lineId(),
+      text,
+      updated: newYear,
+      userId: ME.id,
+    })),
+  })
+
   const isMine = mineThisYear(ME.id, year, timeZone)
-  const linksFromThisYear: Record<PageKey, number> = Object.fromEntries(
+  // リンク元は、同じプロジェクトのほかのページから選ぶ。Cosense の関連ページと同じく、冒頭の数行を付ける。
+  const linkingFrom = (target: SourcePage, count: number): IncomingLinks["from"] =>
+    pages
+      .filter((page) => page.project === target.project && page !== target)
+      .slice(0, Math.min(count, LINKING_PAGES))
+      .map((page) => ({ title: page.title, descriptions: page.lines.slice(1, 6).map((line) => line.text) }))
+  const linksFromThisYear: Record<PageKey, IncomingLinks> = Object.fromEntries(
     ownPagesWrittenThisYear(pages, ME, isMine)
       .toSorted((a, b) => b.linkedFromCount - a.linkedFromCount)
       .slice(0, LINK_CANDIDATES)
-      .map((page) => [pageKey(page.project, page.id), Math.round(page.linkedFromCount * (0.3 + rand.next() * 0.6))]),
+      .map((page) => {
+        const count = Math.round(page.linkedFromCount * (0.3 + rand.next() * 0.6))
+        return [pageKey(page.project, page.id), { count, from: linkingFrom(page, count) }]
+      }),
   )
 
   return {
@@ -256,5 +284,7 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
       },
     ],
     displayNames: Object.fromEntries(OTHERS.map((other) => [other.id, other.displayName])),
+    // 自分のアイコンは、どのプロジェクトでも作り物のアバターにする。
+    iconImages: Object.fromEntries(PROJECTS.map((project) => [iconKey(project, ME.name), DEMO_AVATAR])),
   }
 }

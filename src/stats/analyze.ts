@@ -2,9 +2,10 @@ import type { InlineNode, Page, TopLevelBlock } from "@cosense-toolbox/parser"
 import { parse } from "@cosense-toolbox/parser"
 import { toHtml } from "@cosense-toolbox/parser/html"
 
-import type { PageKey, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
+import type { IconKey, LinkingSource, PageKey, SourceLine, SourcePage, WrappedInput } from "../model/source.js"
 import { pageKey } from "../model/source.js"
 import type {
+  LinkingPage,
   NotationCounts,
   PageRef,
   PreviewLine,
@@ -63,7 +64,18 @@ const rolesOfBlock = (block: TopLevelBlock): (readonly [number, LineRole])[] => 
   }
 }
 
-const rolesOf = (page: Page): ReadonlyMap<number, LineRole> => new Map(page.children.flatMap(rolesOfBlock))
+const rolesOfParsed = (page: Page): ReadonlyMap<number, LineRole> => new Map(page.children.flatMap(rolesOfBlock))
+
+// 引用する一行のアイコンを集めるとき (collect) と集計のときとで、同じページを 2 度読み解かないように覚えておく。
+const rolesByPage = new WeakMap<SourcePage, ReadonlyMap<number, LineRole>>()
+
+const rolesOf = (page: SourcePage): ReadonlyMap<number, LineRole> => {
+  const known = rolesByPage.get(page)
+  if (known !== undefined) return known
+  const roles = rolesOfParsed(parse(page.lines.map((line) => line.text).join("\n")))
+  rolesByPage.set(page, roles)
+  return roles
+}
 
 const descendants = (nodes: readonly InlineNode[]): InlineNode[] =>
   nodes.flatMap((node) => (node.type === "decoration" ? [node, ...descendants(node.children)] : [node]))
@@ -134,7 +146,18 @@ export const linkCandidates = (
     .toSorted((a, b) => b.linkedFromCount - a.linkedFromCount)
     .slice(0, LINK_CANDIDATES)
 
-const renderLine = (origin: string, project: string, text: string): string => {
+// [name.icon] は同じプロジェクトの name のページを、[/other/name.icon] は other の name のページを指す。
+export const iconKey = (project: string, user: string): IconKey => {
+  const [, other, ...rest] = user.startsWith("/") ? user.split("/") : []
+  return other === undefined || rest.length === 0 ? `${project}/${titleKey(user)}` : `${other}/${titleKey(rest.join("/"))}`
+}
+
+export interface IconRef {
+  readonly project: string
+  readonly user: string
+}
+
+const renderLine = (origin: string, project: string, text: string, icons: WrappedInput["iconImages"]): string => {
   // parser はページの 1 行目をタイトルとして読むので、ダミーのタイトルを付けてから外す。
   const parsed = parse(`_\n${text}`)
   return toHtml(
@@ -144,6 +167,7 @@ const renderLine = (origin: string, project: string, text: string): string => {
         title.startsWith("/")
           ? `${origin}/${title.slice(1).split("/").map(encodeURIComponent).join("/")}`
           : pageUrl(origin, project, title),
+      iconImageUrl: (node) => icons[iconKey(project, node.user)] ?? null,
     },
   )
 }
@@ -164,7 +188,7 @@ interface PageReading {
 
 const readPage = (page: SourcePage, isMine: (line: SourceLine) => boolean, timeZone: string): PageReading | null => {
   if (!page.lines.some(isMine)) return null
-  const roles = rolesOf(parse(page.lines.map((line) => line.text).join("\n")))
+  const roles = rolesOf(page)
   const mine = page.lines.flatMap((line, index): MyLine[] =>
     isMine(line)
       ? [{ page, line, role: roles.get(index), chars: charsOf(line.text), at: localDate(line.updated, timeZone) }]
@@ -230,11 +254,11 @@ const scriptsUsed = (input: WrappedInput): PageRef[] =>
     .slice(0, 12)
     .map((target) => pageRef(input.origin, target))
 
-const writtenLine = (origin: string, entry: MyLine | null): WrittenLine | null =>
+const writtenLine = (origin: string, icons: WrappedInput["iconImages"], entry: MyLine | null): WrittenLine | null =>
   entry === null
     ? null
     : {
-        html: renderLine(origin, entry.page.project, entry.line.text),
+        html: renderLine(origin, entry.page.project, entry.line.text, icons),
         chars: entry.chars,
         at: entry.line.updated,
         page: pageRef(origin, entry.page),
@@ -245,17 +269,27 @@ const SNIPPETS = 40
 const PREVIEW_LINES = 6
 const PREVIEW_CHARS = 48
 
-// タイトルの行を除いた冒頭の行。空の行は見本にしても何も見えないので飛ばす。
-export const previewOf = (page: SourcePage): PreviewLine[] =>
-  page.lines
-    .slice(1)
-    .map((line) => {
-      const indent = /^[ \t\u3000]*/.exec(line.text)?.[0].length ?? 0
-      const chars = [...line.text.slice(indent).trimEnd()]
+// 空の行は見本にしても何も見えないので飛ばす。
+const previewOfTexts = (texts: readonly string[]): PreviewLine[] =>
+  texts
+    .map((text) => {
+      const indent = /^[ \t\u3000]*/.exec(text)?.[0].length ?? 0
+      const chars = [...text.slice(indent).trimEnd()]
       return { text: chars.length > PREVIEW_CHARS ? `${chars.slice(0, PREVIEW_CHARS - 1).join("")}…` : chars.join(""), indent }
     })
     .filter((line) => line.text !== "")
     .slice(0, PREVIEW_LINES)
+
+// タイトルの行を除いた冒頭の行。
+export const previewOf = (page: SourcePage): PreviewLine[] => previewOfTexts(page.lines.slice(1).map((line) => line.text))
+
+// 図の枝は、一周に並べても重ならない数まで。
+export const LINKING_PAGES = 14
+
+const linkingPage = (origin: string, project: string, source: LinkingSource): LinkingPage => ({
+  ...pageRef(origin, { project, title: source.title }),
+  preview: previewOfTexts(source.descriptions),
+})
 
 const SNIPPET_CHARS = 36
 const SNIPPET_MIN_CHARS = 6
@@ -271,15 +305,51 @@ const snippetsOf = (lines: readonly MyLine[]): string[] => {
   )
 }
 
-const TITLES_PER_DAY = 3
+const PAGES_PER_SLOT = 3
 
-const titlesByDay = (lines: readonly MyLine[], days: number): string[][] => {
-  const byDay = Array.from({ length: days }, () => new Map<SourcePage, number>())
+// 日や時間帯ごとに、そこでたくさん書いたページを並べる。
+const pagesBySlot = (origin: string, lines: readonly MyLine[], slots: number, slotOf: (line: MyLine) => number): PageRef[][] => {
+  const bySlot = Array.from({ length: slots }, () => new Map<SourcePage, number>())
   for (const entry of lines) {
-    const pages = byDay[entry.at.dayOfYear0]
+    const pages = bySlot[slotOf(entry)]
     pages?.set(entry.page, (pages.get(entry.page) ?? 0) + entry.chars)
   }
-  return byDay.map((pages) => topEntries(pages, TITLES_PER_DAY).map(([page]) => page.title))
+  return bySlot.map((pages) => topEntries(pages, PAGES_PER_SLOT).map(([page]) => pageRef(origin, page)))
+}
+
+// 一番長い一行・最初の一行・最後の一行の候補。画像や動画の行と、文字の無い行は外す。
+const quotableOf = (lines: readonly MyLine[]): MyLine[] =>
+  lines.filter(
+    (line) =>
+      !isCode(line) &&
+      line.role?.kind === "line" &&
+      line.chars > 0 &&
+      !descendants(line.role.nodes).some((node) => MEDIA.has(node.type)),
+  )
+
+const quotesOf = (quotable: readonly MyLine[]) => ({
+  longest: maxBy(quotable, (line) => line.chars),
+  first: minBy(quotable, (line) => line.line.updated),
+  last: maxBy(quotable, (line) => line.line.updated),
+})
+
+// 引用する一行に出てくるアイコン。画像を取るのは CLI (collect) で、集計はその画像を受け取って描く。
+export const quotedIcons = (
+  pages: readonly SourcePage[],
+  me: { readonly id: string },
+  year: number,
+  timeZone: string,
+): IconRef[] => {
+  const isMine = mineThisYear(me.id, year, timeZone)
+  const quotes = quotesOf(quotableOf(pages.flatMap((page) => readPage(page, isMine, timeZone)?.mine ?? [])))
+  const icons = [quotes.first, quotes.longest, quotes.last].flatMap((line) =>
+    line === null
+      ? []
+      : descendants(line.role?.nodes ?? []).flatMap((node) =>
+          node.type === "icon" ? [{ project: line.page.project, user: node.user }] : [],
+        ),
+  )
+  return uniqueBy(icons, (icon) => iconKey(icon.project, icon.user))
 }
 
 export interface BuildOptions {
@@ -303,12 +373,8 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
   const pagesByProject = tally(readings, (reading) => reading.page.project)
 
   const prose = myLines.filter((line) => !isCode(line))
-  const quotable = prose.filter(
-    (line) =>
-      line.role?.kind === "line" &&
-      line.chars > 0 &&
-      !descendants(line.role.nodes).some((node) => MEDIA.has(node.type)),
-  )
+  const quotable = quotableOf(myLines)
+  const quotes = quotesOf(quotable)
 
   const othersOn = (page: SourcePage, thisYearOnly: boolean): Set<string> =>
     new Set(
@@ -343,17 +409,18 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
   )
 
   const own = ownPagesWrittenThisYear(input.pages, me, isMine)
-  const linksFrom = (page: SourcePage): number | undefined =>
-    input.linksFromThisYear[pageKey(page.project, page.id) satisfies PageKey]
+  const linksFrom = (page: SourcePage) => input.linksFromThisYear[pageKey(page.project, page.id) satisfies PageKey]
   const mostLinked = own
-    .map((page) => ({ page, thisYear: linksFrom(page) ?? -1 }))
+    .map((page) => ({ page, links: linksFrom(page) }))
+    .map(({ page, links }) => ({ page, links, thisYear: links?.count ?? -1 }))
     .filter(({ page, thisYear }) => thisYear > 0 || page.linkedFromCount > 0)
     .toSorted((a, b) => b.thisYear - a.thisYear || b.page.linkedFromCount - a.page.linkedFromCount)
     .slice(0, 5)
-    .map(({ page, thisYear }) => ({
+    .map(({ page, links, thisYear }) => ({
       item: pageRef(origin, page),
       count: Math.max(thisYear, 0),
       linkedFromCount: page.linkedFromCount,
+      linkedFrom: (links?.from ?? []).slice(0, LINKING_PAGES).map((source) => linkingPage(origin, page.project, source)),
     }))
 
   const viewedPool = own.length > 0 ? own : readings.map((reading) => reading.page)
@@ -387,7 +454,8 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
     charsByWeekday: histogram(myLines, 7, (line) => line.at.weekdaySunday0, (line) => line.chars),
     charsByHour: histogram(myLines, 24, (line) => line.at.hour0to23, (line) => line.chars),
     charsByDayOfYear,
-    titlesByDayOfYear: titlesByDay(myLines, daysInYear(year)),
+    pagesByDayOfYear: pagesBySlot(origin, myLines, daysInYear(year), (line) => line.at.dayOfYear0),
+    pagesByHour: pagesBySlot(origin, myLines, 24, (line) => line.at.hour0to23),
     lineSnippets: snippetsOf(quotable),
     topDay:
       topDayIndex < 0 ? null : { date: isoDateOfDayIndex(year, topDayIndex), chars: charsByDayOfYear[topDayIndex]! },
@@ -426,8 +494,8 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
     })),
     coauthors: topEntries(coauthorPages, 5).map(([id, count]) => ({ item: input.displayNames[id] ?? "someone", count })),
     notation: countNotation(myLines),
-    longestLine: writtenLine(origin, maxBy(quotable, (line) => line.chars)),
-    firstLine: writtenLine(origin, minBy(quotable, (line) => line.line.updated)),
-    lastLine: writtenLine(origin, maxBy(quotable, (line) => line.line.updated)),
+    longestLine: writtenLine(origin, input.iconImages, quotes.longest),
+    firstLine: writtenLine(origin, input.iconImages, quotes.first),
+    lastLine: writtenLine(origin, input.iconImages, quotes.last),
   }
 }
