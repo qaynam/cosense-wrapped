@@ -11,8 +11,7 @@ import { buildSlides, emptySlides, type Slide } from "./slides/slides"
 const MUSIC_SRC: string | null = null
 
 const loadData = async (): Promise<WrappedData | null> => {
-  if (window.__WRAPPED__ !== undefined) return window.__WRAPPED__
-  // astro dev には data.js が無いので、作り物のデータをその場で作る。import.meta.env.DEV の中に置くのは、
+  // astro dev には data.json が無いので、作り物のデータをその場で作る。import.meta.env.DEV の中に置くのは、
   // parser や集計のコードを本番のページの束に入れないため。
   if (import.meta.env.DEV) {
     const [{ buildWrapped }, { demoInput }] = await Promise.all([
@@ -21,7 +20,12 @@ const loadData = async (): Promise<WrappedData | null> => {
     ])
     return buildWrapped(demoInput(new Date().getFullYear()), { demo: true })
   }
-  return null
+  try {
+    const response = await fetch("./data.json", { cache: "no-store", credentials: "same-origin" })
+    return response.ok ? ((await response.json()) as WrappedData) : null
+  } catch {
+    return null
+  }
 }
 
 const render = (root: HTMLElement, slides: readonly Slide[], data: WrappedData): HTMLElement[] => {
@@ -87,7 +91,7 @@ const main = async (): Promise<void> => {
   if (root === null) return
   const data = await loadData()
   if (data === null) {
-    root.innerHTML = `<section class="slide theme-paper is-active"><div class="slide-inner"><h1 class="headline">集計データが見つかりません</h1><p class="lede">このページは、<code>cosense-wrapped</code> を実行したときに表示される URL から開いてください。集計データ（<code>data.js</code>）が見つからないか、読み込めませんでした。</p></div></section>`
+    root.innerHTML = `<section class="slide theme-paper is-active"><div class="slide-inner"><h1 class="headline">集計データが見つかりません</h1><p class="lede">このページは、<code>cosense-wrapped</code> を実行したときに表示される URL から開いてください。集計データ（<code>data.json</code>）が見つからないか、読み込めませんでした。</p></div></section>`
     return
   }
   const sections = render(root, data.totals.lines > 0 ? buildSlides(data) : emptySlides(data), data)

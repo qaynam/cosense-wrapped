@@ -9,6 +9,7 @@ dist/
 cache/
 out/
 site/public/data.js
+site/public/data.json
 wrapped-*/
 *.local.*
 .env

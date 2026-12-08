@@ -176,9 +176,3 @@ export interface WrappedData {
   readonly firstLine: WrittenLine | null
   readonly lastLine: WrittenLine | null
 }
-
-declare global {
-  interface Window {
-    __WRAPPED__?: WrappedData
-  }
-}

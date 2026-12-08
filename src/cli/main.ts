@@ -11,7 +11,7 @@ import { PoliteHttpClient } from "../collect/http.js"
 import type { WrappedData } from "../model/wrapped.js"
 import { buildWrapped } from "../stats/analyze.js"
 import { demoInput } from "../stats/demo.js"
-import { type ConfigError, helpText, loadOptions, type Options } from "./options.js"
+import { COSENSE_ORIGIN, type ConfigError, helpText, loadOptions, type Options } from "./options.js"
 import { resolvePat } from "./pat.js"
 import { rehearseCollect } from "./rehearsal.js"
 import { openBrowser, serve, type SiteError, writeSite } from "./site.js"
@@ -53,12 +53,17 @@ const gather = (options: Options) =>
       yield* rehearseCollect(input, terminal.traits.canRedraw)
       return { data: buildWrapped(input, { demo: true }), owner: "demo" }
     }
-    const pat = yield* resolvePat(options.patArgument, options.origin)
+    if (options.patArgument !== null) {
+      yield* terminal.notice(
+        "引数で渡したトークンは、シェルの履歴に残ります。次からは引数を省いて、入力の求めで入れてください。",
+      )
+    }
+    const pat = yield* resolvePat(options.patArgument, COSENSE_ORIGIN)
     const input = yield* collect({
       pat,
       year: options.year,
       timeZone: options.timeZone,
-      origin: options.origin,
+      origin: COSENSE_ORIGIN,
       refresh: options.refresh,
       onlyProjects: options.projects,
       concurrency: options.concurrency,
@@ -72,12 +77,14 @@ const present = (options: Options, data: WrappedData, outDir: string) =>
   Effect.gen(function* () {
     const terminal = yield* Terminal
     yield* terminal.counted(data)
-    yield* writeSite(data, outDir)
+    yield* writeSite(data, outDir, { replaceUnmarked: options.out === null })
     yield* terminal.written(shortPath(outDir))
     if (!options.serve) return
-    const url = yield* serve(outDir, options.port)
+    const { url, idle } = yield* serve(outDir, options.port)
     yield* terminal.serving(url)
     if (options.open) yield* openBrowser(url)
+    yield* idle
+    yield* terminal.notice("30分使われなかったので、ページを表示するサーバーを止めました。")
   })
 
 const program = (options: Options) =>

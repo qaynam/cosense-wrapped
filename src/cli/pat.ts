@@ -56,7 +56,7 @@ export const resolvePat = (
     return yield* Effect.fail(
       new ConfigError({
         message:
-          "Personal Access Token を渡してください（引数、環境変数 COSENSE_PAT、または端末での入力）。\n" +
+          "Personal Access Token を渡してください（端末での入力か、環境変数 COSENSE_PAT）。\n" +
           `発行: ${origin}/settings/personal-access-tokens`,
       }),
     )

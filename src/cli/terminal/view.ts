@@ -244,8 +244,8 @@ export const summaryLines = (data: WrappedData, state: ViewState, paint: Paint, 
 
 export const servingLines = (url: string, paint: Paint, traits: TerminalTraits): string[] =>
   traits.canRedraw
-    ? ["", `${indent}${paint.link("→")} ${paint.bold(url)}`, `${indent}  ${paint.dim("止めるには Ctrl+C")}`, ""]
-    : [`${url} で開けます（止めるには Ctrl+C）`]
+    ? ["", `${indent}${paint.link("→")} ${paint.bold(url)}`, `${indent}  ${paint.dim("止めるには Ctrl+C。30分使わなければ止まります")}`, ""]
+    : [`${url} で開けます（止めるには Ctrl+C。30分使わなければ止まります）`]
 
 // 入りきらないときに場所を次の行へ送るのは、パスの途中で折り返すと、コピーしにくくなるため。
 export const writtenLines = (dir: string, paint: Paint, traits: TerminalTraits): string[] => {

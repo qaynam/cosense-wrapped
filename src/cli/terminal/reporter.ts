@@ -21,6 +21,7 @@ export interface TerminalShape {
   readonly counted: (data: WrappedData) => Effect.Effect<void>
   readonly written: (dir: string) => Effect.Effect<void>
   readonly serving: (url: string) => Effect.Effect<void>
+  readonly notice: (message: string) => Effect.Effect<void>
   readonly failed: (message: string) => Effect.Effect<void>
 }
 
@@ -94,6 +95,7 @@ export const TerminalLive = (
         counted: (data) => Effect.flatMap(Ref.get(view), (state) => print(summaryLines(data, state, paint, traits))),
         written: (dir) => print(writtenLines(dir, paint, traits)),
         serving: (url) => print(servingLines(url, paint, traits)),
+        notice: (message) => print([`${traits.canRedraw ? "  " : ""}${paint.warn("!")} ${message}`]),
         failed: (message) => print([`${traits.canRedraw ? "  " : ""}${paint.warn("✗")} ${message}`]),
       }
       return Context.make(Terminal, terminal).pipe(Context.add(Progress, { emit }))

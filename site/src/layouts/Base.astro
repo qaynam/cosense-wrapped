@@ -2,6 +2,8 @@
 import "@fontsource-variable/bricolage-grotesque/standard.css"
 import "../styles/tokens.css"
 
+import { PAGE_CSP } from "../../../src/csp"
+
 interface Props {
   title: string
 }
@@ -12,6 +14,8 @@ const { title } = Astro.props
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
+    {/* astro dev は自分のスクリプトを行の中に書くので、ビルドしたページにだけ付ける。 */}
+    {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={PAGE_CSP} />}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex" />

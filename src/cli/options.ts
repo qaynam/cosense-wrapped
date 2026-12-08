@@ -7,6 +7,9 @@ import { isKnownTimeZone, systemTimeZone } from "../stats/time.js"
 
 export class ConfigError extends Data.TaggedError("ConfigError")<{ readonly message: string }> {}
 
+// トークンを送る先。引数で変えられるようにしないのは、変えた行をコピーして動かすと、トークンをほかの送り先へ渡してしまうため。
+export const COSENSE_ORIGIN = "https://scrapbox.io"
+
 export interface Options {
   readonly help: boolean
   readonly demo: boolean
@@ -22,20 +25,25 @@ export interface Options {
   readonly port: number
   readonly open: boolean
   readonly serve: boolean
-  readonly origin: string
 }
 
 export const helpText = (cacheRoot: string): string => `cosense-wrapped — 1年分の、自分の Cosense の振り返り
 
 使い方:
-  cosense-wrapped [year] [pat] [options]
+  cosense-wrapped [year] [options]
   cosense-wrapped --demo
+
+例:
+  npx github:qaynam/cosense-wrapped#dist 2026
 
 引数:
   year   振り返る年。省くと今年
-  pat    Cosense の Personal Access Token。省くと環境変数 COSENSE_PAT、
-         それも無ければ端末で入力する（入力は表示しない）。
-         発行: https://scrapbox.io/settings/personal-access-tokens
+
+トークン (Personal Access Token):
+  端末で入力する（入力は表示しない）。環境変数 COSENSE_PAT でも渡せる。
+  2 つ目の引数でも渡せるが、シェルの履歴に残るので勧めない。
+  発行と削除: ${COSENSE_ORIGIN}/settings/personal-access-tokens
+  使い終わったら、このページで消す。
 
 options:
   --demo               作り物のデータで画面を出す（トークン不要、Cosense に接続しない）
@@ -45,8 +53,9 @@ options:
   --tz <zone>          月・曜日・時刻を数えるタイムゾーン（既定はこの端末: ${systemTimeZone()}）
   --refresh            ページ一覧のキャッシュを使わずに読み直す
   --cache-dir <dir>    キャッシュの置き場所（既定 ${cacheRoot}）
-  --out <dir>          ページの出力先（既定はキャッシュの中）
-  --port <n>           ページを表示するサーバーのポート（既定 4519。使われていたら空いている番号）
+  --out <dir>          ページの出力先（既定はキャッシュの中）。まだ無いか空のフォルダか、
+                       前に書き出したフォルダを渡す（ほかのフォルダは消さずに止める）
+  --port <n>           ページを表示するサーバーのポート（既定は空いている番号）
   --no-open            ブラウザを開かない
   --no-serve           出力するだけで、サーバーを起動しない
   -h, --help           このヘルプ
@@ -70,10 +79,9 @@ export const parseOptions = (argv: readonly string[], thisYear: number): Either.
           refresh: { type: "boolean", default: false },
           "cache-dir": { type: "string" },
           out: { type: "string" },
-          port: { type: "string", default: "4519" },
+          port: { type: "string", default: "0" },
           open: { type: "boolean", default: true },
           serve: { type: "boolean", default: true },
-          origin: { type: "string", default: "https://scrapbox.io" },
           help: { type: "boolean", short: "h", default: false },
         },
       }),
@@ -117,7 +125,6 @@ export const parseOptions = (argv: readonly string[], thisYear: number): Either.
     port,
     open: values.open,
     serve: values.serve,
-    origin: values.origin.replace(/\/+$/, ""),
   })
 }
 
