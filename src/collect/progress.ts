@@ -6,8 +6,10 @@ export type CollectEvent = Data.TaggedEnum<{
   Greeted: { readonly displayName: string; readonly projects: number }
   ProjectStarted: { readonly index: number; readonly name: string }
   ListRead: { readonly index: number; readonly listed: number; readonly total: number }
-  // ページ一覧を上限まで読み、その先を読まずに止めた。listed は一覧で読んだページの数。
-  ListCapped: { readonly index: number; readonly listed: number }
+  // 全ページが上限より多いので、その年から今日までに更新されたページを数えている。
+  ListCounting: { readonly index: number }
+  // 数えたページ (yearPages) が上限 (limit) より多かったので、一覧を読み進めずに飛ばした。
+  ListSkipped: { readonly index: number; readonly yearPages: number; readonly limit: number }
   PagesRead: { readonly index: number; readonly done: number; readonly total: number }
   ProjectFinished: { readonly index: number; readonly pages: number }
   ProjectSkipped: { readonly index: number; readonly reason: string }

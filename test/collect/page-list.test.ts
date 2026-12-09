@@ -1,8 +1,8 @@
 import { HttpClient, httpClientOf } from "@cosense-toolbox/api/effect"
-import { Effect, Either, Redacted } from "effect"
+import { Effect, Either, Option, Redacted } from "effect"
 import { describe, expect, it } from "vitest"
 
-import { fetchPageListChunk } from "../../src/collect/page-list.js"
+import { fetchListedPageAt, fetchPageListChunk } from "../../src/collect/page-list.js"
 import { isScanComplete, mergeById } from "../../src/collect/scan.js"
 
 const PAT = Redacted.make(`pat_${"0f".repeat(32)}`)
@@ -81,5 +81,20 @@ describe("isScanComplete", () => {
 describe("mergeById", () => {
   it("続きから読んだページは、同じ id の古いものを置き換える", () => {
     expect(mergeById([listed("a", 1), listed("b", 1)], [listed("a", 2)])).toEqual([listed("a", 2), listed("b", 1)])
+  })
+})
+
+describe("fetchListedPageAt", () => {
+  it("一覧の skip 番目の 1 ページだけを求め、一覧がそれより短ければ無いとする", async () => {
+    const urls: string[] = []
+    const fetch = (async (url: string) => {
+      urls.push(url)
+      const skip = Number(new URL(url).searchParams.get("skip"))
+      return Response.json({ count: 1, pages: skip === 0 ? [{ id: "p1", title: "T", created: 1, updated: 5 }] : [] })
+    }) as typeof globalThis.fetch
+    const at = (skip: number) => run(fetchListedPageAt({ origin: "https://cosense.example", pat: PAT, project: "p", skip }), fetch)
+    expect(Either.getOrThrow(await at(0)).pipe(Option.map((page) => page.id))).toEqual(Option.some("p1"))
+    expect(Either.getOrThrow(await at(1))).toEqual(Option.none())
+    expect(urls[0]).toBe("https://cosense.example/api/pages/p?sort=updated&limit=1&skip=0")
   })
 })

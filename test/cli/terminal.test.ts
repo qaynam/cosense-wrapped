@@ -84,23 +84,27 @@ describe("進み具合の表示", () => {
     for (const line of greeting) expect(line.trimStart().startsWith("│")).toBe(true)
   })
 
-  it("一覧を上限で止めたプロジェクトは、名前を出さず、数と読んだページ数をまとめて 1 行で伝える", () => {
-    const capped: CollectEvent[] = [
+  it("読まずに飛ばしたプロジェクトは、名前を出さず、数と上限をまとめて 1 行で伝え、読んだ数に入れない", () => {
+    const skipped: CollectEvent[] = [
       CollectEvent.Greeted({ displayName: "Example", projects: 3 }),
       CollectEvent.ProjectStarted({ index: 0, name: SECRET_PROJECT }),
-      CollectEvent.ListCapped({ index: 0, listed: 30_000 }),
-      CollectEvent.ProjectFinished({ index: 0, pages: 4 }),
+      CollectEvent.ListCounting({ index: 0 }),
+      CollectEvent.ListSkipped({ index: 0, yearPages: 62_000, limit: 50_000 }),
+      CollectEvent.ProjectFinished({ index: 0, pages: 0 }),
       CollectEvent.ProjectStarted({ index: 1, name: "another-project" }),
-      CollectEvent.ListCapped({ index: 1, listed: 30_000 }),
-      CollectEvent.ProjectFinished({ index: 1, pages: 2 }),
+      CollectEvent.ListSkipped({ index: 1, yearPages: 51_000, limit: 50_000 }),
+      CollectEvent.ProjectFinished({ index: 1, pages: 0 }),
       CollectEvent.ProjectStarted({ index: 2, name: "small-project" }),
       CollectEvent.ProjectFinished({ index: 2, pages: 1 }),
     ]
-    const notice = "大きいプロジェクトが 2個あったので、更新が新しい 30,000ページまでで止めました（--list-pages で増やせます）"
-    expect(play(capped, PLAIN).printed.filter((line) => line.includes("--list-pages"))).toEqual([`! ${notice}`])
-    const live = play(capped, LIVE).printed.map(stripAnsi).join("\n")
+    const plain = play(skipped, PLAIN).printed
+    expect(plain.filter((line) => line.includes("--list-pages"))).toEqual([
+      "! 振り返る年から今日までに 50,000ページより多く更新されたプロジェクトが 2個あったので、読みませんでした（--list-pages で増やせます）",
+    ])
+    expect(plain).toContain("✓ 1個のプロジェクトから、1ページを読みました")
+    const live = play(skipped, LIVE).printed.map(stripAnsi).join("\n")
     expect(live).not.toContain(SECRET_PROJECT)
-    expect(live).toContain("大きいプロジェクトが 2個あったので")
+    expect(live).toContain("プロジェクトが 2個あったので")
   })
 
   it("429 で待つときは、待つ秒数と同時に読む本数を減らしたことを伝える", () => {

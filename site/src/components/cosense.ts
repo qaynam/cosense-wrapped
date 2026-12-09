@@ -1,4 +1,4 @@
 // .csnx のページの `<Name />` の行で使えるコンポーネント。
-import ListCappedNote from "./ListCappedNote.astro"
+import ListSkippedNote from "./ListSkippedNote.astro"
 
-export default { ListCappedNote }
+export default { ListSkippedNote }

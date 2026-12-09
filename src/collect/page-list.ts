@@ -1,5 +1,5 @@
 import { HttpClient } from "@cosense-toolbox/api/effect"
-import { Effect, Redacted, Schema } from "effect"
+import { Effect, Option, Redacted, Schema } from "effect"
 
 import { type FetchError, fromStatus, NetworkError, ParseError } from "./errors.js"
 
@@ -49,10 +49,10 @@ export interface PageListRequest {
 // toolbox の listPages を使わないのは、beta.10 の PageSummary が応答の users (そのページを書いた人) を
 // 落とすため。users が無いと、10 万ページ級のプロジェクトで自分のページを探すのに、その年に更新された
 // 全ページの本文を読むことになる。toolbox が users を返すようになったら、listPages に置き換える。
-export const fetchPageListChunk = (request: PageListRequest): Effect.Effect<PageListChunk, FetchError, HttpClient> =>
+const fetchPageList = (request: PageListRequest, limit: number): Effect.Effect<PageListChunk, FetchError, HttpClient> =>
   Effect.gen(function* () {
     const http = yield* HttpClient
-    const url = `${request.origin}/api/pages/${encodeURIComponent(request.project)}?sort=updated&limit=${PAGE_LIST_LIMIT}&skip=${request.skip}`
+    const url = `${request.origin}/api/pages/${encodeURIComponent(request.project)}?sort=updated&limit=${limit}&skip=${request.skip}`
     const response = yield* http
       .fetch(url, { headers: { "x-personal-access-token": Redacted.value(request.pat) }, redirect: "manual" })
       .pipe(Effect.mapError((error) => new NetworkError({ cause: error.cause })))
@@ -82,3 +82,10 @@ export const fetchPageListChunk = (request: PageListRequest): Effect.Effect<Page
       })),
     }
   })
+
+export const fetchPageListChunk = (request: PageListRequest): Effect.Effect<PageListChunk, FetchError, HttpClient> =>
+  fetchPageList(request, PAGE_LIST_LIMIT)
+
+// 一覧の skip 番目のページ。一覧がそれより短ければ無い。
+export const fetchListedPageAt = (request: PageListRequest): Effect.Effect<Option.Option<ListedPage>, FetchError, HttpClient> =>
+  Effect.map(fetchPageList(request, 1), (chunk) => Option.fromNullable(chunk.pages[0]))

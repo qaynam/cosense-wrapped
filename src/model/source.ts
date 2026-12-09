@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import type { ListCapped } from "./wrapped.js"
+import type { ListSkipped } from "./wrapped.js"
 
 export const UnixSeconds = Schema.Number
 export type UnixSeconds = typeof UnixSeconds.Type
@@ -89,6 +89,6 @@ export interface WrappedInput {
   // 取れなかったアイコンは入らず、一行では名前の文字、人の丸では頭文字で出す。
   readonly iconImages: Readonly<Record<IconKey, string>>
   readonly projectSizes: Readonly<Record<string, ProjectSize>>
-  // 止めたプロジェクトが無ければ null。
-  readonly listCapped: ListCapped | null
+  // 飛ばしたプロジェクトが無ければ null。
+  readonly listSkipped: ListSkipped | null
 }

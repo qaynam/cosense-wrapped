@@ -41,7 +41,7 @@ const input = (pages: SourcePage[], extra: Partial<WrappedInput> = {}): WrappedI
   people: {},
   iconImages: {},
   projectSizes: {},
-  listCapped: null,
+  listSkipped: null,
   ...extra,
 })
 
@@ -95,10 +95,10 @@ describe("buildWrapped", () => {
     ])
   })
 
-  it("ページ一覧を上限で止めたプロジェクトは、計算方法のページのためにそのまま渡す", () => {
-    const listCapped = { projects: ["sample-project"], pages: 30_000 }
-    expect(buildWrapped(input([], { listCapped })).listCapped).toEqual(listCapped)
-    expect(buildWrapped(input([])).listCapped).toBeNull()
+  it("一覧を読まずに飛ばしたプロジェクトは、計算方法のページのためにそのまま渡す", () => {
+    const listSkipped = { limit: 50_000, projects: [{ name: "sample-project", yearPages: 62_000 }] }
+    expect(buildWrapped(input([], { listSkipped })).listSkipped).toEqual(listSkipped)
+    expect(buildWrapped(input([])).listSkipped).toBeNull()
   })
 
   it("年の境目は指定したタイムゾーンで決める", () => {
@@ -496,7 +496,7 @@ describe("demoInput", () => {
     for (const said of first.discussions.exchange) expect(said.icon).toMatch(/^data:image\/svg\+xml;base64,/)
   })
 
-  it("ページ一覧を途中で止めたプロジェクトは無い", () => {
-    expect(buildWrapped(demoInput(2026), { demo: true }).listCapped).toBeNull()
+  it("一覧を読まずに飛ばしたプロジェクトは無い", () => {
+    expect(buildWrapped(demoInput(2026), { demo: true }).listSkipped).toBeNull()
   })
 })
