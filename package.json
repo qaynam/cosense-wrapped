@@ -41,7 +41,7 @@
     "test": "vitest run",
     "typecheck": "astro check && tsc --noEmit",
     "check:forbidden": "node scripts/check-forbidden.mjs",
-    "release:dist": "node scripts/release-dist.mjs",
+    "release": "node scripts/release.mjs",
     "prepare": "node scripts/prepare.mjs",
     "prepack": "node --run build && node scripts/check-package.mjs",
     "prepublishOnly": "node --run typecheck && node --run test"
