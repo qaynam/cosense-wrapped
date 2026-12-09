@@ -1,18 +1,34 @@
 {
   "name": "cosense-wrapped",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Look back on a year of your own Cosense writing, across every project you belong to, as a scrolling page on localhost.",
+  "keywords": [
+    "cosense",
+    "scrapbox",
+    "cli"
+  ],
+  "homepage": "https://github.com/qaynam/cosense-wrapped#readme",
+  "bugs": {
+    "url": "https://github.com/qaynam/cosense-wrapped/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qaynam/cosense-wrapped.git"
+  },
   "license": "MIT",
   "type": "module",
-  "private": true,
   "bin": {
-    "cosense-wrapped": "./dist/cli.mjs"
+    "cosense-wrapped": "dist/cli.mjs"
   },
   "files": [
     "dist"
   ],
   "engines": {
     "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "packageManager": "pnpm@12.23.0",
   "scripts": {
@@ -27,7 +43,8 @@
     "check:forbidden": "node scripts/check-forbidden.mjs",
     "release:dist": "node scripts/release-dist.mjs",
     "prepare": "node scripts/prepare.mjs",
-    "prepack": "node --run build"
+    "prepack": "node --run build && node scripts/check-package.mjs",
+    "prepublishOnly": "node --run typecheck && node --run test"
   },
   "dependencies": {
     "@cosense-toolbox/api": "0.1.0-beta.10",

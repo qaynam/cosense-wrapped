@@ -47,6 +47,22 @@ describe("check-forbidden", () => {
     expect(check(`COSENSE_PAT=${token}`, "").status).toBe(1)
   })
 
+  it("--text に渡したファイルのどれかに当たれば失敗する", () => {
+    const clean = join(dir, "clean.txt")
+    const dirty = join(dir, "dirty.txt")
+    writeFileSync(clean, "ふつうの行")
+    writeFileSync(dirty, "Moonlit-Orchard の行")
+    expect(run(["--text", clean, clean], "moonlit-orchard").status).toBe(0)
+    expect(run(["--text", clean, dirty], "moonlit-orchard").status).toBe(1)
+  })
+
+  it("--require-words を付けると、禁止語の一覧が空なら、ほかに当たらなくても止める", () => {
+    const clean = join(dir, "clean.txt")
+    writeFileSync(clean, "ふつうの行")
+    expect(run(["--require-words", "--text", clean], "").status).toBe(1)
+    expect(run(["--require-words", "--text", clean], "moonlit-orchard").status).toBe(0)
+  })
+
   it("リポジトリの持ち主の名前は、GitHub の場所の中だけ当てない", () => {
     const owner = "moonlit"
     expect(check("npx github:moonlit/wrapped と https://github.com/moonlit/toolbox", owner, owner).status).toBe(0)

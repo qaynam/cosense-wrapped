@@ -18,7 +18,9 @@
 //   node scripts/check-forbidden.mjs --staged     commit しようとしている内容 (pre-commit)
 //   node scripts/check-forbidden.mjs --message <file>   コミットメッセージ (commit-msg)
 //   node scripts/check-forbidden.mjs --commits <range>  範囲のコミットのメッセージと作者
-//   node scripts/check-forbidden.mjs --text <file>      任意のテキスト (PR の本文など)
+//   node scripts/check-forbidden.mjs --text <file>...   任意のテキスト (PR の本文、npm に出す中身など)
+// --require-words を先頭に付けると、禁止語の一覧が空のときに止める。npm に出すときのように、
+// トークンの形だけを調べて通してはいけないときに使う。
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -81,7 +83,8 @@ const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0)
 
 const collectTargets = (argv) => {
   const [mode, value] = argv
-  if (mode === "--message" || mode === "--text") return [{ label: value, text: readFileSync(value, "utf8") }]
+  if (mode === "--message") return [{ label: value, text: readFileSync(value, "utf8") }]
+  if (mode === "--text") return argv.slice(1).map((file) => ({ label: file, text: readFileSync(file, "utf8") }))
   if (mode === "--commits") {
     const log = git(["log", "--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%B%x1e", value])
     return log
@@ -112,7 +115,16 @@ const collectTargets = (argv) => {
   return targets
 }
 
+const requireWords = process.argv[2] === "--require-words"
+const targetArgs = process.argv.slice(requireWords ? 3 : 2)
+
 const words = readWords()
+if (requireWords && words.length === 0) {
+  process.stderr.write(
+    "禁止語の一覧が空なので止めた。COSENSE_WRAPPED_FORBIDDEN か ~/.config/cosense-wrapped/forbidden.txt に書いてから、もう一度動かす。\n",
+  )
+  process.exit(1)
+}
 if (process.env.GITHUB_ACTIONS === "true") for (const word of words) process.stdout.write(`::add-mask::${word}\n`)
 
 const matchers = [
@@ -123,7 +135,7 @@ const matchers = [
 const owner = repoOwner()
 
 let hits = 0
-for (const { label, text } of collectTargets(process.argv.slice(2))) {
+for (const { label, text } of collectTargets(targetArgs)) {
   const lines = text.split("\n")
   for (const [index, line] of lines.entries()) {
     const masked = maskOwnerLocations(line, owner)

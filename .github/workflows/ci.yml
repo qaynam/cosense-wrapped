@@ -28,6 +28,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # 禁止語の secret は渡さない。依存を入れた job で、依存のコードに読ませないため。
+      # 禁止語は、npm publish のときに出す人の手元で調べる。
+      - name: npm に出す中身
+        run: node scripts/check-package.mjs
       - name: demo を書き出せる
         run: node dist/cli.mjs --demo --no-serve --cache-dir "$RUNNER_TEMP/wrapped-cache"
 
