@@ -6,7 +6,7 @@
 さっそく動かしてみよう。年を省けば今年の分になる。
 
 ```sh
-npx cosense-wrapped 2026
+npx cosense-wrapped <year> <pat>
 ```
 
 動かすには Personal Access Token が要る。
