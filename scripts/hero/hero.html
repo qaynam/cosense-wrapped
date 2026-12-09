@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
 <title>Cosense Wrapped</title>
+<!-- 書体は OFL のものだけにする。システムの書体 (ヒラギノなど) は、画像にして配れるか分からないため。 -->
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/noto-sans-jp/index.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/noto-sans-mono/index.css">
 <style>
-  /* 書体は OFL のものだけにする。システムの書体 (ヒラギノなど) は画像にして配れるか分からないため、文字は英字だけにした。 */
   @font-face {
     font-family: "Bricolage Grotesque";
     font-weight: 200 800;
@@ -19,139 +21,121 @@
     --ink: #1f2328;
     --ink-soft: #5b6068;
     --link: #3d72f5;
-    --lemon: #ffe45c;
-    --badge: #ffcfc6;
-    --mint: #2fae80;
-    --rose: #d9487c;
     --code: #342d9c;
   }
 
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1280px; height: 640px; overflow: hidden; background: var(--ground); }
-  body { position: relative; font-family: "Bricolage Grotesque", sans-serif; color: var(--ink); }
+  body { position: relative; font-family: "Noto Sans JP Variable", sans-serif; color: var(--ink); }
 
-  /* 後ろに並べる、ページ一覧のようなカード。中は線だけにして、語は入れない。 */
-  .field {
+  /* 後ろに散らすページ。中は線だけにして語は入れず、真ん中のページより前に出ないよう薄くする。 */
+  .card {
     position: absolute;
-    left: -220px;
-    top: -260px;
-    display: grid;
-    grid-template-columns: repeat(14, 128px);
-    gap: 14px;
-    transform: rotate(-8deg);
-    /* 看板より前に出ないよう、後ろのカードは薄くする */
-    opacity: 0.72;
-  }
-  .tile {
-    height: 128px;
-    padding: 12px 12px 0;
+    padding: 14px 14px 0;
     border-radius: 4px;
     background: var(--paper);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+    opacity: 0.5;
     overflow: hidden;
   }
-  .tile .title { height: 10px; border-radius: 2px; background: var(--ink); opacity: 0.62; margin-bottom: 12px; }
-  .tile .line { display: flex; align-items: center; gap: 6px; height: 8px; margin-bottom: 9px; }
-  .tile .line i { flex: none; width: 3px; height: 12px; border-radius: 1px; }
-  .tile .line b { height: 6px; border-radius: 3px; background: #c9cbd0; }
-  .tile .line b.link { background: var(--link); opacity: 0.85; }
-  .tile.lemon { background: var(--lemon); }
-  .tile.badge { background: var(--badge); }
-  .tile.mint { background: #cdeee0; }
-  .tile.sky { background: #d6e2fd; }
-  .tile.lemon .line b, .tile.badge .line b, .tile.mint .line b, .tile.sky .line b { background: rgb(31 35 40 / 28%); }
+  .card .title { height: 10px; border-radius: 2px; background: #b9bcc2; margin-bottom: 14px; }
+  .card .line { display: flex; align-items: center; gap: 7px; height: 8px; margin-bottom: 10px; }
+  .card .line.indent { padding-left: 10px; }
+  .card .line.indent::before { content: ""; flex: none; width: 4px; height: 4px; border-radius: 50%; background: #b9bcc2; }
+  .card .line b { height: 6px; border-radius: 3px; background: #dfe0e3; }
+  .card .line b.link { background: #b8cbfa; }
 
-  /* 看板のカード */
-  .board {
+  /* 真ん中の、Cosense で書いたようなページ */
+  .page {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 1000px;
-    padding: 54px 64px 50px;
-    border-radius: 6px;
+    width: 600px;
+    height: 400px;
+    padding: 54px 54px 48px;
+    border-radius: 4px;
     background: var(--paper);
-    box-shadow: 0 2px 6px rgb(0 0 0 / 10%), 0 24px 60px rgb(31 35 40 / 22%);
-    transform: translate(-50%, -50%) rotate(-1.2deg);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 18px 48px rgb(31 35 40 / 16%);
+    transform: translate(-50%, -50%);
   }
-  .board h1 {
-    font-size: 112px;
+  .page h1 {
+    font-family: "Bricolage Grotesque", sans-serif;
+    font-size: 60px;
     font-weight: 800;
-    font-stretch: 88%;
-    line-height: 1;
-    letter-spacing: -0.02em;
+    font-stretch: 90%;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
     white-space: nowrap;
+    margin-bottom: 22px;
   }
-  .board h1 .br { color: var(--link); font-weight: 500; }
-  .board .lines { margin-top: 34px; display: grid; gap: 12px; }
-  .board .row { display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 500; color: var(--ink-soft); }
-  .board .row i { flex: none; width: 5px; height: 34px; border-radius: 2px; }
-  .board .row code {
-    font-family: inherit;
-    font-weight: 600;
+  .page p { font-size: 25px; line-height: 1.95; font-weight: 400; }
+  /* Cosense は、行頭の空白の数だけ下げて、そこに点を打つ */
+  .page p.indent { position: relative; padding-left: 1.6em; }
+  .page p.indent::before {
+    content: "";
+    position: absolute;
+    left: 0.55em;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--ink-soft);
+  }
+  .page .link { color: var(--link); }
+  .page code {
+    font-family: "Noto Sans Mono Variable", monospace;
+    font-size: 0.92em;
     color: var(--code);
-    background: #ecebf7;
-    padding: 2px 12px 4px;
+    background: rgb(0 0 0 / 5%);
+    padding: 1px 6px 2px;
     border-radius: 4px;
   }
-
-  /* 包んだ印に、カードの角へ貼るテープ */
-  .tape {
-    position: absolute;
-    width: 190px;
-    height: 46px;
-    background: var(--lemon);
-    opacity: 0.92;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
-  }
-  .tape.a { left: -58px; top: -6px; transform: rotate(-38deg); }
-  .tape.b { right: -60px; bottom: -4px; transform: rotate(-38deg); }
 </style>
 </head>
 <body>
-  <div class="field" id="field"></div>
+  <div id="cards"></div>
 
-  <div class="board">
-    <span class="tape a"></span>
-    <span class="tape b"></span>
-    <h1><span class="br">[</span>Cosense Wrapped<span class="br">]</span></h1>
-    <div class="lines">
-      <div class="row"><i style="background: var(--mint)"></i>a look back at your whole year</div>
-      <div class="row"><i style="background: var(--rose)"></i><code>npx cosense-wrapped</code></div>
-    </div>
+  <div class="page">
+    <h1>Cosense Wrapped</h1>
+    <p>1 年分の自分の Cosense を振り返る</p>
+    <p class="indent">参加している<span class="link">プロジェクト</span>全部</p>
+    <p class="indent"><code>npx cosense-wrapped</code></p>
   </div>
 
   <script>
-    // 毎回同じ絵になるように、決まった種から並びを作る。
+    // 縦長と横長を混ぜ、角度と場所を散らす。並びは手で決め、毎回同じ絵にする。
+    const cards = [
+      [-46, -28, 190, 124, -9], [70, 150, 132, 184, 7], [-38, 392, 210, 136, -5], [150, 488, 124, 172, 11],
+      [228, 30, 150, 104, 4], [474, -70, 184, 120, -4], [654, 556, 156, 112, 9], [262, 290, 120, 160, -12],
+      [962, -24, 142, 192, 8], [1104, 116, 214, 134, -7], [944, 250, 126, 170, 6], [1082, 404, 134, 184, -10],
+      [880, 508, 224, 142, 5],
+    ]
+    // 線の長さは、決まった種から作る。
     let seed = 20261209
     const random = () => {
       seed = (seed * 1664525 + 1013904223) % 4294967296
       return seed / 4294967296
     }
-    const pick = (items) => items[Math.floor(random() * items.length)]
-    const writers = ["var(--mint)", "var(--rose)", "var(--link)", "#d9a900", "var(--code)"]
-    const field = document.getElementById("field")
-    for (let index = 0; index < 14 * 8; index += 1) {
-      const tile = document.createElement("div")
-      const tint = random()
-      tile.className = "tile" + (tint < 0.07 ? " lemon" : tint < 0.12 ? " badge" : tint < 0.16 ? " mint" : tint < 0.2 ? " sky" : "")
+    const root = document.getElementById("cards")
+    for (const [x, y, width, height, angle] of cards) {
+      const card = document.createElement("div")
+      card.className = "card"
+      Object.assign(card.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, transform: `rotate(${angle}deg)` })
       const title = document.createElement("div")
       title.className = "title"
-      title.style.width = `${45 + Math.floor(random() * 50)}%`
-      tile.append(title)
-      const writer = pick(writers)
-      for (let line = 0; line < 5; line += 1) {
-        const row = document.createElement("div")
-        row.className = "line"
-        const mark = document.createElement("i")
-        mark.style.background = random() < 0.7 ? writer : pick(writers)
-        row.append(mark)
+      title.style.width = `${40 + Math.floor(random() * 40)}%`
+      card.append(title)
+      for (let index = 0; index < 8; index += 1) {
+        const line = document.createElement("div")
+        line.className = random() < 0.35 ? "line indent" : "line"
         const bar = document.createElement("b")
-        bar.style.width = `${25 + Math.floor(random() * 70)}%`
-        if (random() < 0.22) bar.className = "link"
-        row.append(bar)
-        tile.append(row)
+        bar.style.width = `${30 + Math.floor(random() * 60)}%`
+        if (random() < 0.18) bar.className = "link"
+        line.append(bar)
+        card.append(line)
       }
-      field.append(tile)
+      root.append(card)
     }
   </script>
 </body>

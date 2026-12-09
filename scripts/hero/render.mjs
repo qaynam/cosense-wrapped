@@ -9,9 +9,10 @@ import { chromium } from "playwright-core"
 
 const html = fileURLToPath(new URL("./hero.html", import.meta.url))
 const out = fileURLToPath(new URL("../../.github/assets/hero.png", import.meta.url))
-// 1280×640 を 1.25 倍で描く。2 倍だと文字は細かくなるが、300 KB を大きく越える。
+// GitHub の Social preview で勧める大きさ。リンクを共有したときの画像 (OG 画像) にも、そのまま使える。
 const VIEWPORT = { width: 1280, height: 640 }
-const SCALE = 1.25
+// hero.html が使う書体
+const FAMILIES = ["Bricolage Grotesque", "Noto Sans JP Variable", "Noto Sans Mono Variable"]
 
 // PNG の描くのに要るチャンクだけを残す。作ったソフトや日時などのメタデータを配らないため。
 const KEPT_CHUNKS = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"])
@@ -28,11 +29,17 @@ const stripMetadata = (png) => {
 
 const browser = await chromium.launch({ channel: "chrome" })
 try {
-  const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: SCALE })
+  const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
   await page.goto(pathToFileURL(html).href)
   await page.evaluate(() => document.fonts.ready)
-  const unloaded = await page.evaluate(() => [...document.fonts].filter((font) => font.status !== "loaded").length)
-  if (unloaded > 0) throw new Error("書体を読めなかった。pnpm install してから動かす。")
+  // 書体は文字の範囲ごとに分かれていて、使う範囲だけが読まれる。なので、全部が読めたかは見ない。
+  // document.fonts.check も使わない。空白のように多くの範囲に入る文字があると、読まれていない範囲のせいで偽になるため。
+  // 読めなかったもの (error) が無く、使う書体ごとに読めたものが 1 つはあるかを見る。
+  const faces = await page.evaluate(() => [...document.fonts].map((font) => ({ family: font.family.replaceAll('"', ""), status: font.status })))
+  const missing = FAMILIES.filter((family) => !faces.some((face) => face.family === family && face.status === "loaded"))
+  if (missing.length > 0 || faces.some((face) => face.status === "error")) {
+    throw new Error(`書体を読めなかった (${missing.join(", ")})。pnpm install してから動かす。`)
+  }
   writeFileSync(out, stripMetadata(await page.screenshot({ type: "png" })))
 } finally {
   await browser.close()
