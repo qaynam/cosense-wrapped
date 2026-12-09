@@ -343,5 +343,6 @@ export const demoInput = (year: number, timeZone = "Asia/Tokyo"): WrappedInput =
       ),
     ),
     projectSizes: PROJECT_SIZES,
+    listCapped: null,
   }
 }

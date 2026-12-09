@@ -18,6 +18,9 @@ export interface ViewState {
   readonly active: ReadonlyMap<number, ProjectRow>
   readonly finishedProjects: number
   readonly skippedProjects: number
+  // ページ一覧を上限で止めたプロジェクトの数と、その中で一番少なく読んだ一覧のページ数。
+  readonly cappedProjects: number
+  readonly cappedListed: number
   readonly pages: number
   readonly skippedPages: number
   readonly step: { readonly name: ExtraStep; readonly done: number; readonly total: number } | null
@@ -29,6 +32,8 @@ export const initialView: ViewState = {
   active: new Map(),
   finishedProjects: 0,
   skippedProjects: 0,
+  cappedProjects: 0,
+  cappedListed: 0,
   pages: 0,
   skippedPages: 0,
   step: null,
@@ -63,6 +68,12 @@ export const reduce = (state: ViewState, event: CollectEvent): ViewState => {
       }
     case "ListRead":
       return withRow(state, event.index, (row) => ({ ...row, listed: event.listed, total: event.total }))
+    case "ListCapped":
+      return {
+        ...state,
+        cappedProjects: state.cappedProjects + 1,
+        cappedListed: state.cappedProjects === 0 ? event.listed : Math.min(state.cappedListed, event.listed),
+      }
     case "PagesRead":
       return withRow(state, event.index, (row) => ({ ...row, phase: "reading", read: event.done, toRead: event.total }))
     case "ProjectFinished":
@@ -164,15 +175,24 @@ export const announce = (before: ViewState, event: CollectEvent, after: ViewStat
           ? withLead(`${indent}${paint.warn("!")} `, `読めないプロジェクトがあったので飛ばしました（${event.reason}）`, traits)
           : []
       const progress = traits.canRedraw ? [] : [`[${after.finishedProjects}/${after.projectCount}] ${count(after.pages)}ページ`]
-      const finished =
-        after.finishedProjects === after.projectCount && before.finishedProjects < after.projectCount
+      const allDone = after.finishedProjects === after.projectCount && before.finishedProjects < after.projectCount
+      const finished = allDone
+        ? withLead(
+            check,
+            `${count(after.projectCount - after.skippedProjects)}個のプロジェクトから、${count(after.pages)}ページを読みました`,
+            traits,
+          )
+        : []
+      // どのプロジェクトかは書かない。残る行には名前を出さない (liveLines の注釈)。名前は計算方法のページにだけ出す。
+      const capped =
+        allDone && after.cappedProjects > 0
           ? withLead(
-              check,
-              `${count(after.projectCount - after.skippedProjects)}個のプロジェクトから、${count(after.pages)}ページを読みました`,
+              `${indent}${paint.warn("!")} `,
+              `大きいプロジェクトが ${count(after.cappedProjects)}個あったので、更新が新しい ${count(after.cappedListed)}ページまでで止めました（--list-pages で増やせます）`,
               traits,
             )
           : []
-      return [...lines, ...progress, ...finished]
+      return [...lines, ...progress, ...finished, ...capped]
     }
     case "StepFinished":
       return withLead(check, STEP_LABELS[event.step].done, traits)

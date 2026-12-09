@@ -41,6 +41,7 @@ const input = (pages: SourcePage[], extra: Partial<WrappedInput> = {}): WrappedI
   people: {},
   iconImages: {},
   projectSizes: {},
+  listCapped: null,
   ...extra,
 })
 
@@ -92,6 +93,12 @@ describe("buildWrapped", () => {
       { item: "sample-project", count: 5 + 3 + 2, pages: 2, pagesCreated: 1, projectPages: 120, members: 3 },
       { item: "other-project", count: 2, pages: 1, pagesCreated: 1, projectPages: null, members: null },
     ])
+  })
+
+  it("ページ一覧を上限で止めたプロジェクトは、計算方法のページのためにそのまま渡す", () => {
+    const listCapped = { projects: ["sample-project"], pages: 30_000 }
+    expect(buildWrapped(input([], { listCapped })).listCapped).toEqual(listCapped)
+    expect(buildWrapped(input([])).listCapped).toBeNull()
   })
 
   it("年の境目は指定したタイムゾーンで決める", () => {
@@ -487,5 +494,9 @@ describe("demoInput", () => {
     expect(first.discussions.exchange.some((said) => said.mine)).toBe(true)
     expect(first.discussions.exchange.some((said) => !said.mine)).toBe(true)
     for (const said of first.discussions.exchange) expect(said.icon).toMatch(/^data:image\/svg\+xml;base64,/)
+  })
+
+  it("ページ一覧を途中で止めたプロジェクトは無い", () => {
+    expect(buildWrapped(demoInput(2026), { demo: true }).listCapped).toBeNull()
   })
 })

@@ -6,6 +6,8 @@ export type CollectEvent = Data.TaggedEnum<{
   Greeted: { readonly displayName: string; readonly projects: number }
   ProjectStarted: { readonly index: number; readonly name: string }
   ListRead: { readonly index: number; readonly listed: number; readonly total: number }
+  // ページ一覧を上限まで読み、その先を読まずに止めた。listed は一覧で読んだページの数。
+  ListCapped: { readonly index: number; readonly listed: number }
   PagesRead: { readonly index: number; readonly done: number; readonly total: number }
   ProjectFinished: { readonly index: number; readonly pages: number }
   ProjectSkipped: { readonly index: number; readonly reason: string }

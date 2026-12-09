@@ -99,6 +99,12 @@ export interface NotationCounts {
   readonly linesByIndent: readonly number[]
 }
 
+// ページ一覧を上限 (pages) まで読んで止めたプロジェクト。それより前に更新されたページは読んでいない。
+export interface ListCapped {
+  readonly projects: readonly string[]
+  readonly pages: number
+}
+
 export interface WrappedData {
   readonly version: 1
   readonly year: number
@@ -175,4 +181,6 @@ export interface WrappedData {
   readonly longestLine: WrittenLine | null
   readonly firstLine: WrittenLine | null
   readonly lastLine: WrittenLine | null
+  // ページ一覧を上限まで読んで止めたプロジェクト。計算方法のページにだけ出し、振り返りの画面には出さない。
+  readonly listCapped: ListCapped | null
 }
