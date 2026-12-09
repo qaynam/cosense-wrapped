@@ -3,30 +3,22 @@
 <head>
 <meta charset="utf-8">
 <title>Cosense Wrapped</title>
+<!-- 真ん中のページは、@cosense-toolbox/parser の toHtml の出力に @cosense-toolbox/style (Cosense の既定の見た目) を当てて描く。 -->
+<link rel="stylesheet" href="../../node_modules/@cosense-toolbox/style/style.css">
 <!-- 書体は OFL のものだけにする。システムの書体 (ヒラギノなど) は、画像にして配れるか分からないため。 -->
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/open-sans/index.css">
 <link rel="stylesheet" href="../../node_modules/@fontsource-variable/noto-sans-jp/index.css">
 <link rel="stylesheet" href="../../node_modules/@fontsource-variable/noto-sans-mono/index.css">
 <style>
-  @font-face {
-    font-family: "Bricolage Grotesque";
-    font-weight: 200 800;
-    font-stretch: 75% 100%;
-    src: url("../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2") format("woff2-variations");
-  }
-
   /* site/src/styles/tokens.css と同じ色 */
   :root {
     --ground: #dcdde0;
     --paper: #fefefe;
-    --ink: #1f2328;
-    --ink-soft: #5b6068;
-    --link: #3d72f5;
-    --code: #342d9c;
   }
 
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1280px; height: 640px; overflow: hidden; background: var(--ground); }
-  body { position: relative; font-family: "Noto Sans JP Variable", sans-serif; color: var(--ink); }
+  body { position: relative; }
 
   /* 後ろに散らすページ。中は線だけにして語は入れず、真ん中のページより前に出ないよう薄くする。 */
   .card {
@@ -45,65 +37,43 @@
   .card .line b { height: 6px; border-radius: 3px; background: #dfe0e3; }
   .card .line b.link { background: #b8cbfa; }
 
-  /* 真ん中の、Cosense で書いたようなページ */
-  .page {
+  /* 真ん中のページの置き場所。中の見た目は @cosense-toolbox/style に任せ、ここでは大きさと影だけを決める。 */
+  .sheet {
     position: absolute;
     left: 50%;
     top: 50%;
     width: 600px;
     height: 400px;
-    padding: 54px 54px 48px;
+    padding: 40px 48px;
     border-radius: 4px;
     background: var(--paper);
     box-shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 18px 48px rgb(31 35 40 / 16%);
     transform: translate(-50%, -50%);
   }
-  .page h1 {
-    font-family: "Bricolage Grotesque", sans-serif;
-    font-size: 60px;
-    font-weight: 800;
-    font-stretch: 90%;
-    line-height: 1.15;
-    letter-spacing: -0.015em;
-    white-space: nowrap;
-    margin-bottom: 22px;
+  .sheet .page {
+    /* Cosense の既定の並び ("Open Sans", Helvetica, Arial, "Hiragino Sans") のうち、
+       システムの書体の代わりに、日本語は Noto Sans JP、コードは Noto Sans Mono を使う。 */
+    --cosense-font: "Open Sans Variable", "Noto Sans JP Variable", sans-serif;
+    --cosense-code-font: "Noto Sans Mono Variable", monospace;
+    /* 本体の 15px のままでは、画像の中で小さすぎる。全体を同じ比で大きくする。 */
+    --cosense-font-size: 24px;
   }
-  /* 長い行は、Cosense と同じく下げたまま折り返す。折る所は語の切れ目にする (auto-phrase) */
-  .page p { font-size: 25px; line-height: 1.6; margin-bottom: 0.4em; font-weight: 400; word-break: auto-phrase; }
-  /* Cosense は、行頭の空白の数だけ下げて、そこに点を打つ */
-  .page p.indent { position: relative; padding-left: 1.6em; }
-  .page p.indent::before {
-    content: "";
-    position: absolute;
-    left: 0.55em;
-    /* 折り返した行でも、1 行目の高さに打つ */
-    top: 0.8em;
-    width: 6px;
-    height: 6px;
-    margin-top: -3px;
-    border-radius: 50%;
-    background: var(--ink-soft);
+  /* 長い行は、語の途中ではなく文節の切れ目で折り返す。 */
+  .sheet .line {
+    word-break: auto-phrase;
   }
-  .page .link { color: var(--link); }
-  .page code {
-    font-family: "Noto Sans Mono Variable", monospace;
-    font-size: 0.92em;
-    color: var(--code);
-    background: rgb(0 0 0 / 5%);
-    padding: 1px 6px 2px;
-    border-radius: 4px;
+  /* コマンドの行の頭の記号 (% と後ろの空白) は出さない。toolbox の style は出すが、オーナーの決めた見た目に合わせる。 */
+  .sheet .prefix,
+  .sheet .space {
+    display: none;
   }
 </style>
 </head>
 <body>
   <div id="cards"></div>
 
-  <div class="page">
-    <h1>Cosense Wrapped</h1>
-    <p>1年の<span class="link">Cosense</span>履歴を<span class="link">振り返ろう</span></p>
-    <p class="indent">コマンド一つであなたがCosenseをどう使っていたかがわかる。</p>
-    <p class="indent"><code>% npx cosense-wrapped &lt;year&gt;</code></p>
-  </div>
+  <!-- 中身は render.mjs が入れる -->
+  <div class="sheet" id="sheet"></div>
 
   <script>
     // 縦長と横長を混ぜ、角度と場所を散らす。並びは手で決め、毎回同じ絵にする。

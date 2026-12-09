@@ -213,6 +213,9 @@ importers:
       '@fontsource-variable/noto-sans-mono':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/open-sans':
+        specifier: 5.3.1
+        version: 5.3.1
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -515,6 +518,9 @@ packages:
 
   '@fontsource-variable/noto-sans-mono@5.3.1':
     resolution: {integrity: sha512-RgJzbamLkmJQSLK5WrDpmX9H58ceFSk+HOm7f8LBBao9aRCt6LZWrAmgR4or9Rm0ceMOJjZuCLlW3j8izIAyYw==}
+
+  '@fontsource-variable/open-sans@5.3.1':
+    resolution: {integrity: sha512-RUh85+SXmZSgMMB6oNyjmGtJPPaaYOlgvgMGtty+W8XDvJ/Pq9b5Pdt2sdEkEP65kkRiaIFS/P49hHs4TQgj8w==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2574,6 +2580,8 @@ snapshots:
   '@fontsource-variable/noto-sans-jp@5.3.2': {}
 
   '@fontsource-variable/noto-sans-mono@5.3.1': {}
+
+  '@fontsource-variable/open-sans@5.3.1': {}
 
   '@img/colour@1.1.0':
     optional: true
