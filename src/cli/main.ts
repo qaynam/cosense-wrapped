@@ -67,6 +67,7 @@ const gather = (options: Options) =>
       refresh: options.refresh,
       onlyProjects: options.projects,
       concurrency: options.concurrency,
+      listPages: options.listPages,
     }).pipe(
       Effect.provide(PoliteHttpClient({ concurrency: options.concurrency, intervalMs: options.intervalMs })),
     )

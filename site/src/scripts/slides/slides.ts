@@ -191,7 +191,7 @@ const pages = (d: WrappedData): Slide => ({
 const byPointer = (hover: string, touch: string): string =>
   `<span class="say-hover">${hover}</span><span class="say-touch">${touch}</span>`
 
-// 画面の操作の説明。数え方の説明は画面には書かず、計算方法のページ (about.csn) にまとめる。
+// 画面の操作の説明。数え方の説明は画面には書かず、計算方法のページ (about.csnx) にまとめる。
 const remark = (html: string): string => `<p class="remark" data-a="rise">※${html}</p>`
 
 // Cosense の記法の文を、リンクの色と太字だけ付けて HTML にする。文字はすべて esc を通す。

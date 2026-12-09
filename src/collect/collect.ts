@@ -11,13 +11,13 @@ import type { IconKey, IncomingLinks, Me, PageKey, Person, ProjectSize, SourcePa
 import { pageKey, SourcePage as SourcePageSchema } from "../model/source.js"
 import { coauthorIcons, exchangeIcons, iconKey, LINKING_PAGES, linkCandidates, quotedIcons, titleKey } from "../stats/analyze.js"
 import { uniqueBy } from "../stats/tally.js"
-import { localDate, yearCutoff } from "../stats/time.js"
+import { localDate, startOfYear } from "../stats/time.js"
 import { Cache } from "./cache.js"
 import { AuthError, type CacheWriteError, type FetchError, fromApiError } from "./errors.js"
-import { fetchPageListChunk, ListedPage } from "./page-list.js"
+import type { ListedPage } from "./page-list.js"
 import { fetchPhoto } from "./photo.js"
 import { CollectEvent, emit, type ExtraStep, Progress } from "./progress.js"
-import { isCandidate, isScanComplete, mergeById, toSourcePage } from "./scan.js"
+import { scanProject, toSourcePage } from "./scan.js"
 
 export interface CollectConfig {
   readonly pat: Redacted.Redacted<string>
@@ -27,19 +27,12 @@ export interface CollectConfig {
   readonly refresh: boolean
   readonly onlyProjects: readonly string[] | null
   readonly concurrency: number
+  // 1 つのプロジェクトで読む、その年から今日までに更新されたページの数の上限。PAGE_LIST_LIMIT の倍数。
+  readonly listPages: number
 }
 
-// 一覧は日に何度も変わるので 1 日で読み直す。それより短くしないのは、途中で止めて続きから読むとき、
-// 読み終えたプロジェクトまで読み直さないため。
-const LIST_MAX_AGE_MS = 24 * 3600 * 1000
 const EXTRA_MAX_AGE_MS = 24 * 3600 * 1000
 
-const ScanState = Schema.Struct({
-  complete: Schema.Boolean,
-  nextSkip: Schema.Number,
-  total: Schema.Number,
-  candidates: Schema.Array(ListedPage),
-})
 const CachedPage = Schema.Struct({ updated: Schema.Number, page: SourcePageSchema })
 const CachedIncoming = Schema.Struct({
   updated: Schema.Number,
@@ -89,47 +82,7 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
     yield* emit(CollectEvent.Greeted({ displayName: me.displayName, projects: projects.length }))
 
     const base = [me.id, String(year)]
-    const cutoff = yearCutoff(year)
-    const candidateOf = isCandidate(me.id, cutoff)
-
-    // 書いたページの候補と、プロジェクトの全ページの数 (一覧の答えの count) を返す。
-    interface Scanned {
-      readonly candidates: readonly ListedPage[]
-      readonly total: number
-    }
-
-    const scanFrom = (
-      project: string,
-      index: number,
-      found: readonly ListedPage[],
-      skip: number,
-    ): Effect.Effect<Scanned, FetchError | CacheWriteError, Needs> =>
-      Effect.gen(function* () {
-        const chunk = yield* fetchPageListChunk({ origin, pat: config.pat, project, skip })
-        const merged = mergeById(found, chunk.pages.filter(candidateOf))
-        const nextSkip = skip + chunk.pages.length
-        const complete = isScanComplete(chunk, nextSkip, cutoff)
-        yield* remember([...base, "scan", project], ScanState, {
-          complete,
-          nextSkip,
-          total: chunk.count,
-          candidates: merged,
-        })
-        yield* emit(CollectEvent.ListRead({ index, listed: Math.min(nextSkip, chunk.count), total: chunk.count }))
-        return complete ? { candidates: merged, total: chunk.count } : yield* scanFrom(project, index, merged, nextSkip)
-      })
-
-    const scan = (project: string, index: number) =>
-      Effect.gen(function* () {
-        const saved = config.refresh ? Option.none() : yield* cached([...base, "scan", project], ScanState, LIST_MAX_AGE_MS)
-        if (Option.isSome(saved) && saved.value.complete) return { candidates: saved.value.candidates, total: saved.value.total }
-        return yield* scanFrom(
-          project,
-          index,
-          Option.match(saved, { onNone: () => [], onSome: (state) => state.candidates }),
-          Option.match(saved, { onNone: () => 0, onSome: (state) => state.nextSkip }),
-        )
-      })
+    const cutoff = startOfYear(year, timeZone)
 
     const readPage = (project: string, index: number, listed: ListedPage) =>
       Effect.gen(function* () {
@@ -150,7 +103,17 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
     const readProject = (project: string, index: number) =>
       Effect.gen(function* () {
         yield* emit(CollectEvent.ProjectStarted({ index, name: project }))
-        const { candidates, total } = yield* scan(project, index)
+        const { candidates, total, skippedYearPages } = yield* scanProject({
+          origin,
+          pat: config.pat,
+          project,
+          index,
+          cacheKey: [...base, "scan", project],
+          meId: me.id,
+          cutoff,
+          listPages: config.listPages,
+          refresh: config.refresh,
+        })
         const done = yield* Ref.make(0)
         const pages = yield* Effect.forEach(
           candidates,
@@ -164,18 +127,23 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
         )
         const read = pages.flatMap(Option.toArray)
         yield* emit(CollectEvent.ProjectFinished({ index, pages: read.length }))
-        return { pages: read, total: total as number | null }
+        return { pages: read, total: total as number | null, skippedYearPages }
       }).pipe(
         Effect.catchAll((error) =>
           Effect.as(emit(CollectEvent.ProjectSkipped({ index, reason: error._tag })), {
             pages: [] as SourcePage[],
             total: null,
+            skippedYearPages: null as number | null,
           }),
         ),
       )
 
     const read = yield* Effect.forEach(projects, readProject, { concurrency })
     const pages = read.flatMap((project) => project.pages)
+    const skipped = projects.flatMap((name, index) => {
+      const yearPages = read[index]?.skippedYearPages ?? null
+      return yearPages === null ? [] : [{ name, yearPages }]
+    })
     // 人数は参加しているプロジェクトの一覧に入っているので、プロジェクトごとに聞き直さない。
     const projectSizes = Object.fromEntries(
       projects.map((name, index) => [
@@ -305,6 +273,7 @@ export const collect = (config: CollectConfig): Effect.Effect<WrappedInput, Fetc
       people,
       iconImages: Object.fromEntries(iconImages.flat()) as Record<IconKey, string>,
       projectSizes,
+      listSkipped: skipped.length === 0 ? null : { limit: config.listPages, projects: skipped },
     }
   })
 

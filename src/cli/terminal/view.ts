@@ -5,7 +5,7 @@ import { NARROW_COLUMNS, type Paint, type TerminalTraits } from "./style.js"
 
 interface ProjectRow {
   readonly name: string
-  readonly phase: "listing" | "reading"
+  readonly phase: "listing" | "counting" | "reading"
   readonly listed: number
   readonly total: number
   readonly read: number
@@ -18,6 +18,9 @@ export interface ViewState {
   readonly active: ReadonlyMap<number, ProjectRow>
   readonly finishedProjects: number
   readonly skippedProjects: number
+  // 一覧を読まずに飛ばしたプロジェクトの数と、そのときの上限のページ数。
+  readonly oversizedProjects: number
+  readonly listLimit: number
   readonly pages: number
   readonly skippedPages: number
   readonly step: { readonly name: ExtraStep; readonly done: number; readonly total: number } | null
@@ -29,6 +32,8 @@ export const initialView: ViewState = {
   active: new Map(),
   finishedProjects: 0,
   skippedProjects: 0,
+  oversizedProjects: 0,
+  listLimit: 0,
   pages: 0,
   skippedPages: 0,
   step: null,
@@ -63,6 +68,10 @@ export const reduce = (state: ViewState, event: CollectEvent): ViewState => {
       }
     case "ListRead":
       return withRow(state, event.index, (row) => ({ ...row, listed: event.listed, total: event.total }))
+    case "ListCounting":
+      return withRow(state, event.index, (row) => ({ ...row, phase: "counting" }))
+    case "ListSkipped":
+      return { ...state, oversizedProjects: state.oversizedProjects + 1, listLimit: event.limit }
     case "PagesRead":
       return withRow(state, event.index, (row) => ({ ...row, phase: "reading", read: event.done, toRead: event.total }))
     case "ProjectFinished":
@@ -131,7 +140,9 @@ export const liveLines = (state: ViewState, frame: number, paint: Paint, traits:
     const detail =
       row.phase === "listing"
         ? `一覧 ${count(row.listed)} / ${row.total === 0 ? "…" : count(row.total)}`
-        : `本文 ${count(row.read)} / ${count(row.toRead)}`
+        : row.phase === "counting"
+          ? `一覧 ${count(row.total)}ページのうち、読む分を数えています`
+          : `本文 ${count(row.read)} / ${count(row.toRead)}`
     return fit(`${indent}      ${paint.dim(padEnd(name, nameWidth))}  ${detail}`)
   })
   return [fit(head), ...rows]
@@ -164,15 +175,24 @@ export const announce = (before: ViewState, event: CollectEvent, after: ViewStat
           ? withLead(`${indent}${paint.warn("!")} `, `読めないプロジェクトがあったので飛ばしました（${event.reason}）`, traits)
           : []
       const progress = traits.canRedraw ? [] : [`[${after.finishedProjects}/${after.projectCount}] ${count(after.pages)}ページ`]
-      const finished =
-        after.finishedProjects === after.projectCount && before.finishedProjects < after.projectCount
+      const allDone = after.finishedProjects === after.projectCount && before.finishedProjects < after.projectCount
+      const finished = allDone
+        ? withLead(
+            check,
+            `${count(after.projectCount - after.skippedProjects - after.oversizedProjects)}個のプロジェクトから、${count(after.pages)}ページを読みました`,
+            traits,
+          )
+        : []
+      // どのプロジェクトかは書かない。残る行には名前を出さない (liveLines の注釈)。名前は計算方法のページにだけ出す。
+      const oversized =
+        allDone && after.oversizedProjects > 0
           ? withLead(
-              check,
-              `${count(after.projectCount - after.skippedProjects)}個のプロジェクトから、${count(after.pages)}ページを読みました`,
+              `${indent}${paint.warn("!")} `,
+              `振り返る年から今日までに ${count(after.listLimit)}ページより多く更新されたプロジェクトが ${count(after.oversizedProjects)}個あったので、読みませんでした（--list-pages で増やせます）`,
               traits,
             )
           : []
-      return [...lines, ...progress, ...finished]
+      return [...lines, ...progress, ...finished, ...oversized]
     }
     case "StepFinished":
       return withLead(check, STEP_LABELS[event.step].done, traits)

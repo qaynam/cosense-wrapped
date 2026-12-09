@@ -99,6 +99,13 @@ export interface NotationCounts {
   readonly linesByIndent: readonly number[]
 }
 
+// その年から今日までに更新されたページが上限 (limit) より多く、一覧を読まずに飛ばしたプロジェクトと、
+// 数えたページの数。
+export interface ListSkipped {
+  readonly limit: number
+  readonly projects: readonly { readonly name: string; readonly yearPages: number }[]
+}
+
 export interface WrappedData {
   readonly version: 1
   readonly year: number
@@ -175,4 +182,6 @@ export interface WrappedData {
   readonly longestLine: WrittenLine | null
   readonly firstLine: WrittenLine | null
   readonly lastLine: WrittenLine | null
+  // 一覧を読まずに飛ばしたプロジェクト。計算方法のページにだけ出し、振り返りの画面には出さない。
+  readonly listSkipped: ListSkipped | null
 }

@@ -737,5 +737,6 @@ export const buildWrapped = (input: WrappedInput, options: BuildOptions = {}): W
     longestLine: writtenLine(origin, input.iconImages, quotes.longest),
     firstLine: writtenLine(origin, input.iconImages, quotes.first),
     lastLine: writtenLine(origin, input.iconImages, quotes.last),
+    listSkipped: input.listSkipped,
   }
 }
