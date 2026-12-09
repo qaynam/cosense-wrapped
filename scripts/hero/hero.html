@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Cosense Wrapped</title>
+<!-- 真ん中のページは、@cosense-toolbox/parser の toHtml の出力に @cosense-toolbox/style (Cosense の既定の見た目) を当てて描く。 -->
+<link rel="stylesheet" href="../../node_modules/@cosense-toolbox/style/style.css">
+<!-- 書体は OFL のものだけにする。システムの書体 (ヒラギノなど) は、画像にして配れるか分からないため。 -->
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/open-sans/index.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/noto-sans-jp/index.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/noto-sans-mono/index.css">
+<style>
+  /* site/src/styles/tokens.css と同じ色 */
+  :root {
+    --ground: #dcdde0;
+    --paper: #fefefe;
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; background: var(--ground); }
+  body { position: relative; }
+
+  /* 後ろに散らすページ。中は線だけにして語は入れず、真ん中のページより前に出ないよう薄くする。 */
+  .card {
+    position: absolute;
+    padding: 14px 14px 0;
+    border-radius: 4px;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+    opacity: 0.5;
+    overflow: hidden;
+  }
+  .card .title { height: 10px; border-radius: 2px; background: #b9bcc2; margin-bottom: 14px; }
+  .card .line { display: flex; align-items: center; gap: 7px; height: 8px; margin-bottom: 10px; }
+  .card .line.indent { padding-left: 10px; }
+  .card .line.indent::before { content: ""; flex: none; width: 4px; height: 4px; border-radius: 50%; background: #b9bcc2; }
+  .card .line b { height: 6px; border-radius: 3px; background: #dfe0e3; }
+  .card .line b.link { background: #b8cbfa; }
+
+  /* 真ん中のページの置き場所。中の見た目は @cosense-toolbox/style に任せ、ここでは大きさと影だけを決める。 */
+  .sheet {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 600px;
+    height: 400px;
+    padding: 40px 48px;
+    border-radius: 4px;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 18px 48px rgb(31 35 40 / 16%);
+    transform: translate(-50%, -50%);
+  }
+  .sheet .page {
+    /* Cosense の既定の並び ("Open Sans", Helvetica, Arial, "Hiragino Sans") のうち、
+       システムの書体の代わりに、日本語は Noto Sans JP、コードは Noto Sans Mono を使う。 */
+    --cosense-font: "Open Sans Variable", "Noto Sans JP Variable", sans-serif;
+    --cosense-code-font: "Noto Sans Mono Variable", monospace;
+    /* 本体の 15px のままでは、画像の中で小さすぎる。全体を同じ比で大きくする。 */
+    --cosense-font-size: 24px;
+  }
+  /* 長い行は、語の途中ではなく文節の切れ目で折り返す。 */
+  .sheet .line {
+    word-break: auto-phrase;
+  }
+  /* コマンドの行の頭の記号 (% と後ろの空白) は出さない。toolbox の style は出すが、オーナーの決めた見た目に合わせる。 */
+  .sheet .prefix,
+  .sheet .space {
+    display: none;
+  }
+</style>
+</head>
+<body>
+  <div id="cards"></div>
+
+  <!-- 中身は render.mjs が入れる -->
+  <div class="sheet" id="sheet"></div>
+
+  <script>
+    // 縦長と横長を混ぜ、角度と場所を散らす。並びは手で決め、毎回同じ絵にする。
+    const cards = [
+      [-46, -28, 190, 124, -9], [70, 150, 132, 184, 7], [-38, 392, 210, 136, -5], [150, 488, 124, 172, 11],
+      [228, 30, 150, 104, 4], [474, -70, 184, 120, -4], [654, 556, 156, 112, 9], [262, 290, 120, 160, -12],
+      [962, -24, 142, 192, 8], [1104, 116, 214, 134, -7], [944, 250, 126, 170, 6], [1082, 404, 134, 184, -10],
+      [880, 508, 224, 142, 5],
+    ]
+    // 線の長さは、決まった種から作る。
+    let seed = 20261209
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296
+      return seed / 4294967296
+    }
+    const root = document.getElementById("cards")
+    for (const [x, y, width, height, angle] of cards) {
+      const card = document.createElement("div")
+      card.className = "card"
+      Object.assign(card.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, transform: `rotate(${angle}deg)` })
+      const title = document.createElement("div")
+      title.className = "title"
+      title.style.width = `${40 + Math.floor(random() * 40)}%`
+      card.append(title)
+      for (let index = 0; index < 8; index += 1) {
+        const line = document.createElement("div")
+        line.className = random() < 0.35 ? "line indent" : "line"
+        const bar = document.createElement("b")
+        bar.style.width = `${30 + Math.floor(random() * 60)}%`
+        if (random() < 0.18) bar.className = "link"
+        line.append(bar)
+        card.append(line)
+      }
+      root.append(card)
+    }
+  </script>
+</body>
+</html>

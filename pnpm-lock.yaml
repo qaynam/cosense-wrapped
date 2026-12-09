@@ -207,6 +207,15 @@ importers:
       '@fontsource-variable/bricolage-grotesque':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/noto-sans-jp':
+        specifier: 5.3.2
+        version: 5.3.2
+      '@fontsource-variable/noto-sans-mono':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/open-sans':
+        specifier: 5.3.1
+        version: 5.3.1
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -216,6 +225,9 @@ importers:
       gsap:
         specifier: ^3.15.1
         version: 3.15.1
+      playwright-core:
+        specifier: 1.65.2
+        version: 1.65.2
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(@volar/typescript@2.4.32(typescript@5.9.3))(typescript@5.9.3)
@@ -500,6 +512,15 @@ packages:
 
   '@fontsource-variable/bricolage-grotesque@5.3.1':
     resolution: {integrity: sha512-fa9c5GsthD47je1Lx62e/n5/fFnVwnpi5pzVgWGeCwhuNuJF6Bcw8Uoocj+QdJwxeER1QyiOF4rMlc4kuEGVhQ==}
+
+  '@fontsource-variable/noto-sans-jp@5.3.2':
+    resolution: {integrity: sha512-cTSTDvPrhRmsn1Ks55chkQ364Tem6a0MVrFhgscMPf62CP6+vK27s3mLSZMyB0hwte7HafZ+g1EBtltPZGaJIA==}
+
+  '@fontsource-variable/noto-sans-mono@5.3.1':
+    resolution: {integrity: sha512-RgJzbamLkmJQSLK5WrDpmX9H58ceFSk+HOm7f8LBBao9aRCt6LZWrAmgR4or9Rm0ceMOJjZuCLlW3j8izIAyYw==}
+
+  '@fontsource-variable/open-sans@5.3.1':
+    resolution: {integrity: sha512-RUh85+SXmZSgMMB6oNyjmGtJPPaaYOlgvgMGtty+W8XDvJ/Pq9b5Pdt2sdEkEP65kkRiaIFS/P49hHs4TQgj8w==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -1624,6 +1645,11 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  playwright-core@1.65.2:
+    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
@@ -2550,6 +2576,12 @@ snapshots:
       tslib: 2.9.1
 
   '@fontsource-variable/bricolage-grotesque@5.3.1': {}
+
+  '@fontsource-variable/noto-sans-jp@5.3.2': {}
+
+  '@fontsource-variable/noto-sans-mono@5.3.1': {}
+
+  '@fontsource-variable/open-sans@5.3.1': {}
 
   '@img/colour@1.1.0':
     optional: true
@@ -3720,6 +3752,8 @@ snapshots:
   picomatch@2.3.2: {}
 
   picomatch@4.0.7: {}
+
+  playwright-core@1.65.2: {}
 
   postcss@8.5.34:
     dependencies:

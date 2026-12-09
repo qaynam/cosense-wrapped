@@ -1,17 +1,24 @@
-# cosense-wrapped
+![Cosense Wrapped](https://github.com/qaynam/cosense-wrapped/raw/main/.github/assets/hero.png)
 
-参加しているすべての Cosense のプロジェクトから 1 年分の自分の書き込みを読み、手元 (127.0.0.1) のサーバーで振り返りページを作ってブラウザで開く CLI です。
+1 年分の自分の Cosense を、まるごと振り返ろう。
+参加しているプロジェクト全部を対象にした振り返りページが、手元で開く。
 
-```console
+さっそく動かしてみよう。年を省けば今年の分になる。
+
+```sh
 npx cosense-wrapped 2026
 ```
 
-年を省くと今年が対象になります。
+動かすには Personal Access Token が要る。
+https://scrapbox.io/settings/personal-access-tokens で作って、端末で聞かれたら入力するだけ（打った文字は画面に出ない）。
+使い終わったら消しておくのがおすすめ。
 
-Cosense の Personal Access Token を使います。あらかじめ https://scrapbox.io/settings/personal-access-tokens で作成し、動かしたときに端末で聞かれたら入力してください（入力は画面に出ません）。使い終わったら、同じページでトークンを消してください。
+トークン無しで試したり、ほかのオプションを見たりもできる。
 
-- `npx cosense-wrapped --demo` で、作り物のデータで試せます（トークンは要らず、Cosense にもつながりません）。
-- ほかのオプションは `npx cosense-wrapped --help` で見られます。
-- 集めたデータはこの端末のキャッシュフォルダにだけ置き、ほかへは送りません。
-- 要るもの: Node.js 22.12 以上
-- ライセンス: MIT
+```sh
+npx cosense-wrapped --demo
+npx cosense-wrapped --help
+```
+
+集めたデータは自分の端末から外へ出ない。
+要るものは Node.js 22.12 以上、ライセンスは MIT。
