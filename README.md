@@ -13,6 +13,9 @@ npx cosense-wrapped <year> <pat>
 https://scrapbox.io/settings/personal-access-tokens で作って、端末で聞かれたら入力するだけ（打った文字は画面に出ない）。
 使い終わったら消しておくのがおすすめ。
 
+終わると、今いるフォルダに `cosense-wrapped-<year>.html` も保存される。
+ブラウザで開けば、あとからネット無しで同じ振り返りが見られるので、その年のうちに取っておこう。
+
 トークン無しで試したり、ほかのオプションを見たりもできる。
 
 ```sh

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 
 import { Cause, Console, Effect, Exit, Layer, Option } from "effect"
 
@@ -15,6 +15,7 @@ import { COSENSE_ORIGIN, type ConfigError, helpText, loadOptions, type Options }
 import { resolvePat } from "./pat.js"
 import { rehearseCollect } from "./rehearsal.js"
 import { openBrowser, serve, type SiteError, writeSite } from "./site.js"
+import { saveStandalone, standaloneFileName } from "./standalone.js"
 import { Terminal, TerminalLive } from "./terminal/reporter.js"
 
 type Failure = ConfigError | FetchError | CacheWriteError | SiteError
@@ -79,6 +80,15 @@ const present = (options: Options, data: WrappedData, outDir: string) =>
     yield* terminal.counted(data)
     yield* writeSite(data, outDir, { replaceUnmarked: options.out === null })
     yield* terminal.written(shortPath(outDir))
+    // 今いるフォルダに置く。出力先 (キャッシュの中) に置くと、同じ年を書き出し直したときやキャッシュを消したときに、
+    // 一緒に消えてしまう。保存できなくても、ページは見られるので止めない。
+    const saved = resolve(standaloneFileName(data))
+    yield* saveStandalone(data, saved).pipe(
+      Effect.matchEffect({
+        onSuccess: () => terminal.saved(shortPath(saved)),
+        onFailure: (failure) => terminal.notice(failure.message),
+      }),
+    )
     if (!options.serve) return
     const { url, idle } = yield* serve(outDir, options.port)
     yield* terminal.serving(url)

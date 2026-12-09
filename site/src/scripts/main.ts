@@ -1,4 +1,5 @@
 import type { WrappedData } from "../../../src/model/wrapped"
+import { EMBEDDED_DATA_ID } from "../../../src/standalone"
 import { attachInputs, createDeck } from "./navigation/deck"
 import { fitSlides } from "./navigation/fit"
 import { buildIntro, buildTimeline } from "./navigation/motion"
@@ -10,7 +11,11 @@ import { buildSlides, emptySlides, type Slide } from "./slides/slides"
 // null のあいだは曲のボタンを出さない。曲の権利を確かめられないものを、リポジトリに置かないため。
 const MUSIC_SRC: string | null = null
 
+// 保存した 1 つのファイルでは、データをページの中に持っている。
+const embedded = document.getElementById(EMBEDDED_DATA_ID)
+
 const loadData = async (): Promise<WrappedData | null> => {
+  if (embedded !== null) return JSON.parse(embedded.textContent ?? "null") as WrappedData
   // astro dev には data.json が無いので、作り物のデータをその場で作る。import.meta.env.DEV の中に置くのは、
   // parser や集計のコードを本番のページの束に入れないため。
   if (import.meta.env.DEV) {
@@ -36,6 +41,8 @@ const render = (root: HTMLElement, slides: readonly Slide[], data: WrappedData):
     )
     .join("")
   if (data.demo) document.querySelector("[data-demo]")?.removeAttribute("hidden")
+  // 保存した 1 つのファイルには、計算方法のページが無い。
+  if (embedded !== null) for (const link of root.querySelectorAll('a[href="./about/"]')) link.remove()
   // 行の中のリンクは Cosense のページを指す。同じタブで開くと、振り返りの途中から戻れなくなる。
   for (const anchor of root.querySelectorAll<HTMLAnchorElement>(".rendered a[href]")) {
     anchor.target = "_blank"

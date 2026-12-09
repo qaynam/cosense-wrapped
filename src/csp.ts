@@ -15,3 +15,17 @@ export const PAGE_CSP = [
 
 // frame-ancestors は meta では効かないので、ヘッダにだけ足す。
 export const HEADER_CSP = `${PAGE_CSP}; frame-ancestors 'none'`
+
+// 保存した 1 つのファイルの Content-Security-Policy。ファイルを直接開くと 'self' は何も指さないので、
+// スクリプトはその中身のハッシュで、フォントと画像は data: で許す。データはページの中にあるので、どこにも接続しない。
+export const standaloneCsp = (scriptHashes: readonly string[]): string =>
+  [
+    "default-src 'none'",
+    `script-src ${scriptHashes.map((hash) => `'${hash}'`).join(" ")}`,
+    "style-src 'unsafe-inline'",
+    "img-src data: https:",
+    "font-src data:",
+    "connect-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ")

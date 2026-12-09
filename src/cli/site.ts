@@ -19,7 +19,7 @@ const builtSiteCandidates = (): string[] => {
   return [join(here, "site"), join(here, "..", "..", "dist", "site"), join(here, "..", "dist", "site")]
 }
 
-const findBuiltSite = Effect.gen(function* () {
+export const findBuiltSite = Effect.gen(function* () {
   for (const candidate of builtSiteCandidates()) {
     const found = yield* Effect.option(Effect.tryPromise(() => access(join(candidate, "index.html"))))
     if (found._tag === "Some") return candidate
