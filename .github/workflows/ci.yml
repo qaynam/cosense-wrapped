@@ -28,8 +28,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - name: demo を書き出せる
-        run: node dist/cli.mjs --demo --no-serve --cache-dir "$RUNNER_TEMP/wrapped-cache"
+      - name: demo を書き出し、1 つのファイルに保存できる
+        run: |
+          node dist/cli.mjs --demo --no-serve --cache-dir "$RUNNER_TEMP/wrapped-cache"
+          test -s cosense-wrapped-*-demo.html
 
   privacy:
     runs-on: ubuntu-latest

@@ -268,10 +268,18 @@ export const servingLines = (url: string, paint: Paint, traits: TerminalTraits):
     : [`${url} で開けます（止めるには Ctrl+C。30分使わなければ止まります）`]
 
 // 入りきらないときに場所を次の行へ送るのは、パスの途中で折り返すと、コピーしにくくなるため。
-export const writtenLines = (dir: string, paint: Paint, traits: TerminalTraits): string[] => {
-  if (!traits.canRedraw) return [`出力先: ${dir}`]
-  const line = `出力先: ${dir}`
+const pathLines = (label: string, path: string, traits: TerminalTraits, style: (text: string) => string): string[] => {
+  if (!traits.canRedraw) return [`${label}: ${path}`]
+  const line = `${label}: ${path}`
   return widthOf(line) + indent.length <= traits.columns
-    ? [`${indent}${paint.dim(line)}`]
-    : [`${indent}${paint.dim("出力先:")}`, `${indent}${paint.dim(dir)}`]
+    ? [`${indent}${style(line)}`]
+    : [`${indent}${style(`${label}:`)}`, `${indent}${style(path)}`]
 }
+
+export const writtenLines = (dir: string, paint: Paint, traits: TerminalTraits): string[] =>
+  pathLines("出力先", dir, traits, paint.dim)
+
+export const savedLines = (file: string, paint: Paint, traits: TerminalTraits): string[] => [
+  ...pathLines("保存", file, traits, paint.bold),
+  ...(traits.canRedraw ? [`${indent}${paint.dim("ブラウザで開けば、あとからネット無しで見られます")}`] : []),
+]

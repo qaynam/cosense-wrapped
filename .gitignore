@@ -14,3 +14,6 @@ wrapped-*/
 *.local.*
 .env
 .env.*
+
+# 保存した振り返りのファイル (cosense-wrapped-<year>.html)。
+cosense-wrapped-*.html

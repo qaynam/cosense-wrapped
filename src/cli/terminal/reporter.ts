@@ -9,6 +9,7 @@ import {
   introLines,
   liveLines,
   reduce,
+  savedLines,
   servingLines,
   summaryLines,
   type ViewState,
@@ -20,6 +21,7 @@ export interface TerminalShape {
   readonly intro: (year: number, demo: boolean) => Effect.Effect<void>
   readonly counted: (data: WrappedData) => Effect.Effect<void>
   readonly written: (dir: string) => Effect.Effect<void>
+  readonly saved: (file: string) => Effect.Effect<void>
   readonly serving: (url: string) => Effect.Effect<void>
   readonly notice: (message: string) => Effect.Effect<void>
   readonly failed: (message: string) => Effect.Effect<void>
@@ -94,6 +96,7 @@ export const TerminalLive = (
         intro: (year, demo) => print(introLines(year, demo, paint, traits)),
         counted: (data) => Effect.flatMap(Ref.get(view), (state) => print(summaryLines(data, state, paint, traits))),
         written: (dir) => print(writtenLines(dir, paint, traits)),
+        saved: (file) => print(savedLines(file, paint, traits)),
         serving: (url) => print(servingLines(url, paint, traits)),
         notice: (message) => print([`${traits.canRedraw ? "  " : ""}${paint.warn("!")} ${message}`]),
         failed: (message) => print([`${traits.canRedraw ? "  " : ""}${paint.warn("✗")} ${message}`]),

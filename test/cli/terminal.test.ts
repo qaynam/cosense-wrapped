@@ -5,7 +5,16 @@ import { stripAnsi, truncate, widthOf, wrapToWidth } from "../../src/cli/termina
 import { detectTraits, paintFor, type TerminalTraits } from "../../src/cli/terminal/style.js"
 import { buildWrapped } from "../../src/stats/analyze.js"
 import { demoInput } from "../../src/stats/demo.js"
-import { announce, initialView, introLines, liveLines, reduce, summaryLines, type ViewState } from "../../src/cli/terminal/view.js"
+import {
+  announce,
+  initialView,
+  introLines,
+  liveLines,
+  reduce,
+  savedLines,
+  summaryLines,
+  type ViewState,
+} from "../../src/cli/terminal/view.js"
 
 const LIVE: TerminalTraits = { color: "truecolor", canRedraw: true, columns: 100 }
 const PLAIN: TerminalTraits = { color: "none", canRedraw: false, columns: 80 }
@@ -110,6 +119,25 @@ describe("進み具合の表示", () => {
   it("429 で待つときは、待つ秒数と同時に読む本数を減らしたことを伝える", () => {
     const { printed } = play([CollectEvent.BackedOff({ status: 429, waitMs: 30_000, narrowedTo: 1 })], PLAIN)
     expect(printed).toEqual(["… Cosense が混んでいるので、30秒待ちます。同時に読むのを 1本に減らします"])
+  })
+})
+
+describe("savedLines", () => {
+  const file = "~/cosense-wrapped-2026.html"
+
+  it("描き直せない出力では、保存した場所だけを 1 行で出す", () => {
+    expect(savedLines(file, paintFor(PLAIN), PLAIN)).toEqual([`保存: ${file}`])
+  })
+
+  it("端末では、場所の下に、ネット無しで開けることを添える", () => {
+    const lines = savedLines(file, paintFor(LIVE), LIVE).map(stripAnsi)
+    expect(lines).toEqual([`  保存: ${file}`, "  ブラウザで開けば、あとからネット無しで見られます"])
+  })
+
+  it("場所が幅に入りきらなければ、パスの途中で折らずに次の行へ送る", () => {
+    const narrow = { ...LIVE, columns: 30 }
+    const lines = savedLines(file, paintFor(narrow), narrow).map(stripAnsi)
+    expect(lines.slice(0, 2)).toEqual(["  保存:", `  ${file}`])
   })
 })
 
