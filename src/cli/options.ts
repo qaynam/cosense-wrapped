@@ -34,7 +34,7 @@ export const helpText = (cacheRoot: string): string => `cosense-wrapped — 1年
   cosense-wrapped --demo
 
 例:
-  npx github:qaynam/cosense-wrapped#dist 2026
+  npx cosense-wrapped 2026
 
 引数:
   year   振り返る年。省くと今年

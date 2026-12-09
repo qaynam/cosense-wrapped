@@ -5,7 +5,7 @@
 ページは手元 (127.0.0.1) のサーバーで表示し、ブラウザで開く。
 
 ```sh
-npx github:qaynam/cosense-wrapped#dist 2026
+npx cosense-wrapped 2026
 ```
 
 トークンは、動かしたあと端末で入力する。
@@ -13,8 +13,8 @@ npx github:qaynam/cosense-wrapped#dist 2026
 ## 使い方
 
 ```sh
-# GitHub の dist ブランチから (npm には出していない)
-npx github:qaynam/cosense-wrapped#dist <year>
+# npm から
+npx cosense-wrapped <year>
 
 # 手元の作業コピーから
 pnpm install
@@ -24,7 +24,7 @@ bun run start <year>
 node dist/cli.mjs <year>
 
 # 作り物のデータで画面だけ見る (トークン不要、通信しない)
-npx github:qaynam/cosense-wrapped#dist --demo
+npx cosense-wrapped --demo
 ```
 
 `<year>` を省くと今年。
@@ -35,11 +35,12 @@ npx github:qaynam/cosense-wrapped#dist --demo
 
 Node.js 22.12 以上が要る。
 
-`#dist` は、ビルドしたものを置いたブランチ (下の「配布」を参照)。
-実行に要る依存だけを、版を固めて入れる。
-`#dist` を付けない `npx github:qaynam/cosense-wrapped` では動かない。
-npm は git から入れるとき `prepare` しか走らせず、ビルドは `prepack` でするため。
-この形で入れると、開発用の依存を入れたあとで、`#dist` を使うよう出して止まる。
+npm から入るのは、ビルドしたもの (`dist/`) と、実行に要る依存だけ。
+入れるときに走る script は無い。
+
+GitHub から直接 (`npx github:qaynam/cosense-wrapped`) では動かない。
+リポジトリにはビルドしたものを置かず、npm は git から入れるとき `prepare` しか走らせないため (ビルドは `prepack` でする)。
+この形で入れると、開発用の依存を入れたあとで、`npx cosense-wrapped` を使うよう出して止まる。
 
 ### トークン
 
@@ -53,7 +54,7 @@ Cosense の **Personal Access Token** を使う。
 
 ```sh
 read -rs COSENSE_PAT && export COSENSE_PAT
-npx github:qaynam/cosense-wrapped#dist 2026
+npx cosense-wrapped 2026
 ```
 
 2 つめの引数でも渡せるが、シェルの履歴に残るので勧めない。
@@ -97,7 +98,7 @@ Service Account のキー (`cs_…`) はプロジェクトごとで、Business �
 60 桁より狭い端末では、プロジェクトごとの行を出さず、1 行にまとめる。
 
 ```text
-$ NO_COLOR=1 npx github:qaynam/cosense-wrapped#dist --demo --no-serve | cat
+$ NO_COLOR=1 npx cosense-wrapped --demo --no-serve | cat
 cosense-wrapped: 2026年（作り物のデータ）
 プロジェクト 5個を読みます
 [1/5] 52ページ
@@ -353,25 +354,32 @@ CI では、リポジトリの secret `COSENSE_WRAPPED_FORBIDDEN` を禁止語�
 
 ## 配布
 
-いまは npm に出さず、ビルドしたものを置いた `dist` ブランチから `npx github:qaynam/cosense-wrapped#dist` で入れる。
+npm に `cosense-wrapped` として出す。
 
-npm には、package.json の `"private": true` を外せば出せるようにしてある。
-
-- ビルドは `prepack` でする (`npm pack` と `npm publish` の前に走る)。`prepare` は git のフックを設定するだけ
-- 入るのは `dist/`・README・LICENSE・package.json だけ (`files`)
+- 入るのは `dist/`・README・LICENSE・package.json だけ (`files`)。入れる人のマシンでは、ビルドも開発用の依存も要らない
 - 実行に要る依存は、版を固めて書く
-`dist` ブランチには、`dist/`・README・LICENSE と、script と開発用の依存を落とした package.json、依存の版を固めた `npm-shrinkwrap.json` だけを置く。
+- `npm pack` と `npm publish` の前に、`prepack` がビルドし、`scripts/check-package.mjs` が出す中身を調べる
+  - `dist/` に、ビルドが書くファイルだけがあること。前に書き出したページ・`data.json`・ソースマップが残っていたら止める
+  - 手元のパス (`/Users/…` など) と、ソースマップへの参照が無いこと
+  - 禁止語とトークンの形。`npm publish` のときは、禁止語の一覧が空なら止める
+- `npm publish` のときは、その前に `prepublishOnly` が型の確認とテストを走らせる
+- 出す先は `publishConfig` で公開の registry (`https://registry.npmjs.org/`) に決めてある。手元の npm の設定がほかの registry を向いていても、そこへは出さない
 
-main を進めたら、次で `dist` ブランチを作り直して送る。
+CI でも、ビルドしたあとに `scripts/check-package.mjs` を走らせる。
+CI のこの段には禁止語の一覧を渡さないので、禁止語は出す人の手元で調べる。
+
+出すときは、main をクローンし直したフォルダで動かす。
+前に書き出したページや、`.gitignore` で除いたファイル (`site/public/data.json` など) がビルドに混ざらないようにするため。
 
 ```sh
-pnpm release:dist --push
+git clone https://github.com/qaynam/cosense-wrapped.git
+cd cosense-wrapped
+pnpm install --frozen-lockfile
+npm whoami --registry=https://registry.npmjs.org/
+npm publish
 ```
 
-commit していない変更があると止める。
-`--push` を付けなければ、手元の `dist` ブランチを進めるだけにする。
-依存は公開の registry (`https://registry.npmjs.org/`) から引き、`npm-shrinkwrap.json` にほかの取得先が入ったら止める。
-前の `dist` に出してはいけないものが入っていたときは、`--replace` を付けて、前の履歴を含まない `dist` に置き換える (force push)。
+npm に出す前に使っていた `dist` ブランチと、それを作る `pnpm release:dist` (`scripts/release-dist.mjs`) は、まだ残してある。
 
 ## ライセンス
 

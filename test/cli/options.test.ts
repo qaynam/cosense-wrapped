@@ -17,10 +17,10 @@ describe("parseOptions", () => {
 })
 
 describe("helpText", () => {
-  it("最初の例はトークンを引数に書かず、引数で渡すと履歴に残ることと、使い終わったら消すことを書く", () => {
+  it("最初の例は npm から入れる形でトークンを引数に書かず、引数で渡すと履歴に残ることと、使い終わったら消すことを書く", () => {
     const help = helpText("~/.cache/cosense-wrapped")
     const firstExample = help.split("例:\n")[1]!.split("\n")[0]!
-    expect(firstExample).toMatch(/cosense-wrapped\S* 2026$/)
+    expect(firstExample.trim()).toBe("npx cosense-wrapped 2026")
     expect(help).toContain("履歴に残る")
     expect(help).toContain("使い終わったら")
     expect(help).not.toContain("--origin")
