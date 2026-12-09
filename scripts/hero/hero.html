@@ -68,14 +68,16 @@
     white-space: nowrap;
     margin-bottom: 22px;
   }
-  .page p { font-size: 25px; line-height: 1.95; font-weight: 400; }
+  /* 長い行は、Cosense と同じく下げたまま折り返す。折る所は語の切れ目にする (auto-phrase) */
+  .page p { font-size: 25px; line-height: 1.6; margin-bottom: 0.4em; font-weight: 400; word-break: auto-phrase; }
   /* Cosense は、行頭の空白の数だけ下げて、そこに点を打つ */
   .page p.indent { position: relative; padding-left: 1.6em; }
   .page p.indent::before {
     content: "";
     position: absolute;
     left: 0.55em;
-    top: 50%;
+    /* 折り返した行でも、1 行目の高さに打つ */
+    top: 0.8em;
     width: 6px;
     height: 6px;
     margin-top: -3px;
@@ -98,9 +100,9 @@
 
   <div class="page">
     <h1>Cosense Wrapped</h1>
-    <p>1 年分の自分の Cosense を振り返る</p>
-    <p class="indent">参加している<span class="link">プロジェクト</span>全部</p>
-    <p class="indent"><code>npx cosense-wrapped</code></p>
+    <p>1年の<span class="link">Cosense</span>履歴を<span class="link">振り返ろう</span></p>
+    <p class="indent">コマンド一つであなたがCosenseをどう使っていたかがわかる。</p>
+    <p class="indent"><code>% npx cosense-wrapped &lt;year&gt;</code></p>
   </div>
 
   <script>
