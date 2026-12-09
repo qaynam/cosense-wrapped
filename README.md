@@ -365,9 +365,6 @@ npm に `cosense-wrapped` として出す。
 - `npm publish` のときは、その前に `prepublishOnly` が型の確認とテストを走らせる
 - 出す先は `publishConfig` で公開の registry (`https://registry.npmjs.org/`) に決めてある。手元の npm の設定がほかの registry を向いていても、そこへは出さない
 
-CI でも、ビルドしたあとに `scripts/check-package.mjs` を走らせる。
-CI のこの段には禁止語の一覧を渡さないので、禁止語は出す人の手元で調べる。
-
 出すときは、main をクローンし直したフォルダで動かす。
 前に書き出したページや、`.gitignore` で除いたファイル (`site/public/data.json` など) がビルドに混ざらないようにするため。
 
