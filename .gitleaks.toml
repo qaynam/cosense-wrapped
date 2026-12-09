@@ -1,0 +1,21 @@
+# gitleaks の既定の規則に、Cosense の鍵の形を足す。
+[extend]
+useDefault = true
+
+[[rules]]
+id = "cosense-personal-access-token"
+description = "Cosense の Personal Access Token"
+regex = '''pat_[0-9a-f]{64}'''
+keywords = ["pat_"]
+
+[[rules]]
+id = "cosense-service-account-key"
+description = "Cosense の Service Account のキー"
+regex = '''\bcs_[A-Za-z0-9]{32,}'''
+keywords = ["cs_"]
+
+[[rules]]
+id = "cosense-session-cookie"
+description = "Cosense のログインの cookie"
+regex = '''connect\.sid=s%3A[A-Za-z0-9._%-]{20,}'''
+keywords = ["connect.sid"]

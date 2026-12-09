@@ -1,0 +1,4 @@
+#!/bin/sh
+# コミットメッセージにも、禁止語とトークンらしい文字列を入れない。
+set -e
+node scripts/check-forbidden.mjs --message "$1"

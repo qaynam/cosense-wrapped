@@ -1,0 +1,56 @@
+/*
+ * 色は Cosense の画面から取った。ページ一覧の地の灰色、リンクの青、
+ * コードブロックの名札 (code:…) の薄い朱と紺。そこに、振り返りの明るさとして黄色を足す。
+ */
+:root {
+  --ground: #dcdde0;
+  --paper: #fefefe;
+  --ink: #1f2328;
+  --ink-soft: #5b6068;
+  --link: #3d72f5;
+  --code: #342d9c;
+  --code-night: #18163a;
+  --badge: #ffcfc6;
+  --badge-ink: #c4462f;
+  --lemon: #ffe45c;
+  --lemon-deep: #d9a900;
+  --mint: #2fae80;
+  --rose: #d9487c;
+
+  --font-display: "Bricolage Grotesque Variable", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+
+  --radius: 4px;
+  --shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--ground);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--lemon);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}

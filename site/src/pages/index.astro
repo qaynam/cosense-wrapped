@@ -1,0 +1,20 @@
+---
+import Base from "../layouts/Base.astro"
+import "@cosense-toolbox/style"
+import "../styles/wrapped.css"
+---
+
+<Base title="cosense-wrapped">
+  <nav class="progress" data-progress aria-hidden="true"></nav>
+  <p class="demo-badge" data-demo hidden>デモ: 作り物のデータ</p>
+  <main class="deck" data-slides></main>
+  <nav class="pager" aria-label="画面の移動">
+    <button class="pager-button" type="button" data-prev aria-label="前の画面">↑</button>
+    <span class="pager-count" data-counter aria-live="polite"></span>
+    <button class="pager-button" type="button" data-next aria-label="次の画面">↓</button>
+  </nav>
+  <button class="music" type="button" data-music aria-pressed="false" hidden>♪ 曲</button>
+  <script>
+    import "../scripts/main"
+  </script>
+</Base>

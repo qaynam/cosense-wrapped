@@ -1,0 +1,49 @@
+{
+  "name": "cosense-wrapped",
+  "version": "0.1.0",
+  "description": "Look back on a year of your own Cosense writing, across every project you belong to, as a scrolling page on localhost.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "cosense-wrapped": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "build": "tsdown && astro build",
+    "build:cli": "tsdown",
+    "build:site": "astro build",
+    "dev": "astro dev",
+    "demo": "node dist/cli.mjs --demo",
+    "start": "node dist/cli.mjs",
+    "test": "vitest run",
+    "typecheck": "astro check && tsc --noEmit",
+    "check:forbidden": "node scripts/check-forbidden.mjs",
+    "release:dist": "node scripts/release-dist.mjs",
+    "prepare": "node scripts/prepare.mjs",
+    "prepack": "node --run build"
+  },
+  "dependencies": {
+    "@cosense-toolbox/api": "0.1.0-beta.10",
+    "@cosense-toolbox/parser": "0.1.0-beta.10",
+    "effect": "3.22.6"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@cosense-toolbox/astro": "0.1.0-beta.10",
+    "@cosense-toolbox/style": "0.1.0-beta.10",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.1",
+    "@types/node": "^24.0.0",
+    "astro": "^7.4.14",
+    "gsap": "^3.15.1",
+    "tsdown": "^0.23.8",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

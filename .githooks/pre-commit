@@ -1,0 +1,10 @@
+#!/bin/sh
+# commit する内容に、禁止語 (オーナーの名前・プロジェクト名など) とトークンらしい文字列が無いかを調べる。
+# 禁止語の一覧の置き場所は scripts/check-forbidden.mjs の先頭を見る。
+set -e
+node scripts/check-forbidden.mjs --staged
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner --config .gitleaks.toml
+else
+  echo "gitleaks が無いので、秘密の検出は CI に任せる (brew install gitleaks で入る)。" >&2
+fi

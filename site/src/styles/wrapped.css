@@ -1,0 +1,2859 @@
+/* ---------- スライドの枠と配色 ---------- */
+
+/*
+ * ページを縦に流さない。1 回の操作で 1 枚ずつ入れ替えるので、指に合わせてページが動くと、
+ * 画面を下っている感じに戻ってしまう。
+ */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.deck {
+  position: fixed;
+  inset: 0;
+  touch-action: pinch-zoom;
+}
+
+/* isolation で画面ごとに重なりを閉じる。背景に流す行 (.flow) を z-index: -1 で、画面の地の色と中身のあいだに置くため。 */
+.slide {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  padding: clamp(52px, 8.5vh, 96px) clamp(18px, 5vw, 72px) clamp(56px, 9vh, 104px);
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.slide.is-active {
+  visibility: visible;
+}
+
+.slide-inner {
+  position: relative;
+  width: min(100%, 1080px);
+}
+
+.theme-ground {
+  background: var(--ground);
+  color: var(--ink);
+  --accent: var(--link);
+  --br: var(--link);
+}
+.theme-paper {
+  background: var(--paper);
+  color: var(--ink);
+  --accent: var(--link);
+  --br: var(--link);
+}
+.theme-blue {
+  background: var(--link);
+  color: var(--paper);
+  --accent: var(--lemon);
+  --br: var(--lemon);
+}
+.theme-code {
+  background: var(--code);
+  color: var(--paper);
+  --accent: var(--badge);
+  --br: var(--badge);
+}
+.theme-badge {
+  background: var(--badge);
+  color: var(--code);
+  --accent: var(--code);
+  --br: var(--link);
+}
+.theme-lemon {
+  background: var(--lemon);
+  color: var(--ink);
+  --accent: var(--link);
+  --br: var(--link);
+}
+.theme-ink {
+  background: var(--code-night);
+  color: var(--paper);
+  --accent: var(--lemon);
+  --br: var(--lemon);
+}
+
+/* ---------- 文字 ---------- */
+
+/* 日本語の見出しや文を文節で折り返す。文字の途中で折り返すと「プロジ / ェクト」「連 / 続」のように切れて読みにくい。 */
+.eyebrow,
+.headline,
+.lede,
+.note,
+.remark,
+.card-title,
+.summary-lines {
+  word-break: auto-phrase;
+}
+
+/* 読み上げだけに渡す文字。 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 「最長 130日連続」を空白で分けない。分けると「最長」だけが行の終わりに残る。 */
+.nobr {
+  white-space: nowrap;
+}
+
+.eyebrow {
+  margin: 0 0 0.6em;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  opacity: 0.8;
+}
+
+.headline {
+  margin: 0 0 0.45em;
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 5.4vw, 4.1rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+/*
+ * ページのタイトルは長いことがあるので、見出しのリンクは折り返し、長ければ小さくする。
+ * 折り返す見出しでは、リンクを行の中の箱 (inline) にして、下線を折り返したどの行の下にも 1 本ずつ引く (clone)。
+ * text-decoration にしないのは、打つために 1 文字ずつ箱に分けた文字では、線が文字ごとに描かれて継ぎ目が見えるため。
+ */
+.headline-link .br {
+  display: inline;
+  white-space: normal;
+}
+
+.headline-link .br-text {
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.headline-link .br::after {
+  display: inline-block;
+  vertical-align: -0.08em;
+}
+
+.headline-long {
+  font-size: clamp(1.5rem, 3.6vw, 2.7rem);
+}
+
+.headline a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.mega {
+  margin: 0.05em 0 0.1em;
+  font-family: var(--font-display);
+  font-size: clamp(4.4rem, 19vw, 15rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lede {
+  margin: 0.2em 0 0.8em;
+  font-size: clamp(1.1rem, 2.6vw, 1.6rem);
+  font-weight: 700;
+}
+
+.note {
+  max-width: 46em;
+  margin: 0.8em 0 0;
+  font-size: 0.92rem;
+  line-height: 1.75;
+  opacity: 0.8;
+}
+
+/* 画面の操作の説明。頭に ※ を付け、本文より小さくして、数字や見出しの邪魔をしない。 */
+.remark {
+  max-width: 46em;
+  margin: 0.9em 0 0;
+  font-size: 0.74rem;
+  line-height: 1.6;
+  opacity: 0.72;
+}
+
+.headline-center {
+  text-align: center;
+}
+
+.headline-hour {
+  font-size: clamp(3rem, 9vw, 6.4rem);
+  font-stretch: 75%;
+}
+
+.project {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  opacity: 0.65;
+}
+
+/* 桁のリール。.reel-face は桁の幅と行の高さを決めるだけで見せず、上に重ねた .reel-strip の札を見せる。 */
+.reels {
+  display: inline-flex;
+  vertical-align: bottom;
+}
+
+.reels > span {
+  display: inline-flex;
+}
+
+.reel {
+  position: relative;
+  clip-path: inset(0);
+}
+
+.reel-face {
+  display: block;
+  line-height: 1;
+  visibility: hidden;
+}
+
+.reel-sep {
+  line-height: 1;
+}
+
+.reel-strip {
+  position: absolute;
+  top: -1em;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+  text-align: center;
+}
+
+.reel-strip > span {
+  height: 1em;
+}
+
+/* 数字のリンクでは、カーソルを括弧の内側に置く。編集中の Cosense で、リンクの中に文字を打っているところに見せるため。 */
+.mega .br::after {
+  content: none;
+}
+
+.mega .br-text {
+  display: inline-flex;
+  align-items: center;
+}
+
+.reel-caret {
+  align-self: center;
+  width: 0.05em;
+  min-width: 2px;
+  height: 0.78em;
+  margin-left: 0.03em;
+  background: var(--br);
+  opacity: calc(var(--blink) * (1 - var(--view)));
+}
+
+/*
+ * 見出しの中の Cosense のリンクの記法。演出 (motion.ts) が、文字を打ち (.ch)、選び (--sel)、括弧で囲んでリンクの色にし (--linked)、
+ * カーソルを点滅させて消し (--blink)、括弧を畳んで下線の付いた見た目にする (--view)。
+ * 何も動かさないときの値は、畳み終えた見た目にしておく。演出を流さないとき (動きを減らす設定) も読めるようにするため。
+ */
+.br {
+  --view: 0;
+  --blink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+/* 括弧の太さは中の文字に合わせる。細い括弧は、太い見出しの中で文字と別のものに見える。 */
+.br-mark {
+  display: inline-block;
+  max-width: 1em;
+  overflow: hidden;
+  color: var(--br);
+  font-weight: inherit;
+}
+
+.br-open {
+  margin-right: 0.04em;
+}
+
+.br-close {
+  margin-left: 0.04em;
+}
+
+.br-text {
+  --linked: 0;
+  --type-caret: var(--br);
+  position: relative;
+  isolation: isolate;
+  padding-bottom: 0.03em;
+  color: color-mix(in srgb, var(--br) calc(var(--linked) * 100%), currentColor);
+  background: linear-gradient(var(--br), var(--br)) 0 100% / calc(var(--view) * 100%) 0.07em no-repeat;
+}
+
+/* 打った文字を選んだところの色。右の端から左へ広がる。 */
+.br-text::before {
+  content: "";
+  position: absolute;
+  inset: 0.08em -0.02em 0.06em;
+  z-index: -1;
+  background: color-mix(in srgb, var(--br) 30%, transparent);
+  opacity: var(--sel-on, 0);
+  transform: scaleX(var(--sel, 0));
+  transform-origin: 100% 50%;
+}
+
+.br::after {
+  content: "";
+  align-self: center;
+  width: 0.06em;
+  min-width: 2px;
+  height: 0.85em;
+  margin-left: 0.04em;
+  background: var(--br);
+  opacity: calc(var(--blink) * (1 - var(--view)));
+}
+
+@keyframes caret {
+  50% {
+    visibility: hidden;
+  }
+}
+
+/*
+ * 1 文字ずつ打つ・消す演出 (typing.ts) で分けた文字。--caret が 1 の文字の右に、カーソルを出す。
+ * カーソルを文字の箱の外に重ねて置くのは、出し入れで行の長さを変えないため。
+ */
+.ch {
+  position: relative;
+}
+
+.ch::after {
+  content: "";
+  position: absolute;
+  top: 0.08em;
+  bottom: 0.02em;
+  right: calc(-0.05em - 1px);
+  width: max(2px, 0.06em);
+  background: var(--type-caret, currentColor);
+  opacity: calc(var(--caret, 0) * var(--beat, 1));
+  pointer-events: none;
+}
+
+/* ---------- 最初のスライド ---------- */
+
+/* タイルはスライド全体に散らすので、中身の箱ではなくスライドを基準にする */
+.slide:has(.float-field) .slide-inner {
+  position: static;
+}
+
+.float-field {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.float-tile {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  animation: float calc(5.5s + var(--i, 0) * 0.37s) ease-in-out calc(var(--i, 0) * -0.9s) infinite alternate;
+  width: clamp(104px, 15vw, 176px);
+  aspect-ratio: 1;
+  padding: 10px 12px;
+  overflow: hidden;
+  font-size: clamp(0.7rem, 1.2vw, 0.85rem);
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  rotate: var(--r);
+}
+
+/* タイルを止めたままにしないのは、最初の画面が操作を待つあいだも、ページ一覧が動いている感じを残すため。 */
+@keyframes float {
+  from {
+    translate: 0 -6px;
+    rotate: calc(var(--r) - 1deg);
+  }
+  to {
+    translate: 0 9px;
+    rotate: calc(var(--r) + 1deg);
+  }
+}
+
+.float-tile b {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.35;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.float-tile i {
+  display: block;
+  height: 6px;
+  margin-top: 9px;
+  background: var(--ground);
+  border-radius: 3px;
+}
+
+.float-tile i + i {
+  width: 64%;
+}
+
+.intro {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+}
+
+.intro-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0;
+  padding: 6px 16px 6px 6px;
+  font-weight: 800;
+  background: var(--paper);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+}
+
+.intro-year {
+  margin: 0.04em 0 0.06em;
+  font-family: var(--font-display);
+  font-size: clamp(6rem, 29vw, 19rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+}
+
+.intro-br {
+  display: inline-block;
+  color: var(--link);
+  font-weight: 300;
+}
+
+/* 打った年は、括弧が付くとリンクの色になり、カーソルが消えると黒に戻る。--linked は表紙の演出 (motion.ts) が動かす。 */
+.intro-text {
+  --linked: 0;
+  --type-caret: var(--link);
+  position: relative;
+  isolation: isolate;
+  color: color-mix(in srgb, var(--link) calc(var(--linked) * 100%), var(--ink));
+}
+
+/* 打った年を選んだところの色。Cosense で文字を選んだときの薄い青。右の端から左へ広がる (--sel)。 */
+.intro-sel {
+  position: absolute;
+  inset: 0.1em -0.02em 0.04em;
+  z-index: -1;
+  background: rgb(61 114 245 / 24%);
+  opacity: var(--sel-on, 0);
+  transform: scaleX(var(--sel, 0));
+  transform-origin: 100% 50%;
+}
+
+/* 括弧を付けたあとのカーソル。右の余白を同じだけ削って、年の行が真ん中からずれないようにする。 */
+.intro-caret {
+  display: inline-block;
+  width: max(3px, 0.04em);
+  height: 0.7em;
+  margin: 0 calc(-0.04em - max(3px, 0.04em)) 0 0.04em;
+  vertical-align: 0.02em;
+  background: var(--link);
+  opacity: var(--blink, 0);
+}
+
+.intro-lede {
+  margin: 0;
+  font-size: clamp(1.05rem, 2.6vw, 1.45rem);
+  font-weight: 700;
+}
+
+.scroll-hint {
+  margin: 1.6em 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  opacity: 0.7;
+}
+
+.scroll-hint span {
+  display: inline-block;
+  animation: nudge 1.6s ease-in-out infinite;
+}
+
+@keyframes nudge {
+  50% {
+    translate: 0 4px;
+  }
+}
+
+/* ---------- 書いた文字の画面の背景に流れる行 ---------- */
+
+.slide:has(.flow) .slide-inner {
+  position: static;
+}
+
+/* 数字を読む邪魔にならないよう、薄く、ゆっくり流す。両端を消すのは、行が画面の端で切れて見えないようにするため。
+   真ん中をさらに薄くするのは、見出しの数字と小さな数字の後ろを行が横切るため。 */
+.flow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  align-content: space-evenly;
+  overflow: hidden;
+  font-size: clamp(0.95rem, 1.6vw, 1.2rem);
+  text-align: left;
+  pointer-events: none;
+  opacity: 0.22;
+  mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    radial-gradient(ellipse 44% 34% at 50% 52%, rgb(0 0 0 / 30%) 45%, #000 100%);
+  mask-composite: intersect;
+}
+
+.flow-row {
+  display: flex;
+  width: max-content;
+  margin: 0;
+  white-space: nowrap;
+  animation: flow calc(90s + var(--row, 0) * 11s) linear infinite;
+}
+
+.flow-row:nth-child(even) {
+  animation-direction: reverse;
+}
+
+.flow-row > span {
+  display: flex;
+}
+
+.flow-row span span {
+  padding-right: 3em;
+}
+
+@keyframes flow {
+  to {
+    translate: -50% 0;
+  }
+}
+
+/* ---------- 数字の並び ---------- */
+
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  margin: 1.4em 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 行の左の細い帯は、Cosense が更新された行に付ける印から */
+.stat-row li {
+  padding-left: 0.7em;
+  border-left: 4px solid var(--accent);
+}
+
+.stat-row b {
+  margin-right: 0.15em;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3.6vw, 2.3rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-row small {
+  display: block;
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+
+/* ---------- ページのタイル (Cosense のページ一覧) ---------- */
+
+/* 8 枚を 4 枚ずつ 2 段に並べる。幅に任せると 6 枚と 2 枚になり、下の段が片寄る。 */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 1em 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile-link {
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 16 / 10;
+  padding: 12px 14px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--paper);
+  border-top: 4px solid var(--link);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: translate 0.2s;
+}
+
+.tile-link:hover {
+  translate: 0 -3px;
+}
+
+.tile-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 800;
+  line-height: 1.35;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.tile-meta {
+  margin-top: auto;
+}
+
+.tile-count {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--link);
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-count small {
+  margin-left: 0.2em;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+}
+
+/* ---------- 書いた日 ---------- */
+
+/*
+ * マスは縦にも横にも同じ間隔で並べる。マスの大きさは列の幅から決め、行の高さもマスの高さにそろえる
+ * (月の数字の行の高さで、行のあいだが広がらないようにする)。
+ */
+.calendar {
+  --cal-gap: 4px;
+  display: grid;
+  gap: var(--cal-gap);
+  margin: 1.2em 0 0.4em;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.cal-month {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.8;
+  text-align: right;
+  opacity: 0.7;
+}
+
+.cal-cells {
+  display: grid;
+  grid-template-columns: repeat(31, minmax(0, 1fr));
+  gap: var(--cal-gap);
+  max-width: calc(31 * 22px + 30 * var(--cal-gap));
+}
+
+.cell {
+  aspect-ratio: 1;
+  background: rgb(255 255 255 / 10%);
+  border-radius: 2px;
+}
+
+.cell.l1 {
+  background: rgb(255 207 198 / 30%);
+}
+.cell.l2 {
+  background: rgb(255 207 198 / 55%);
+}
+.cell.l3 {
+  background: rgb(255 207 198 / 80%);
+}
+.cell.l4 {
+  background: var(--badge);
+}
+.cell.cell-top {
+  background: var(--lemon);
+}
+
+.cell.is-peeked {
+  outline: 2px solid var(--paper);
+  outline-offset: 1px;
+}
+
+.say-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .say-hover {
+    display: none;
+  }
+
+  .say-touch {
+    display: inline;
+  }
+}
+
+/* マスに指やマウスを置いたときに浮かぶ、その日のページの名前 */
+.peek {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink);
+  pointer-events: none;
+  background: var(--paper);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity 0.2s,
+    translate 0.2s;
+}
+
+.peek.is-shown {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* クリックやタップで出たままにした札は、中のページを開ける。 */
+.peek.is-pinned {
+  pointer-events: auto;
+  box-shadow:
+    0 0 0 2px var(--lemon),
+    0 10px 30px rgb(0 0 0 / 35%);
+}
+
+.peek a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.peek.is-pinned a:hover,
+.peek.is-pinned a:focus-visible {
+  text-decoration: underline;
+}
+
+.peek-sub {
+  margin-top: 4px !important;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.peek p {
+  margin: 0;
+}
+
+.peek ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peek li {
+  overflow: hidden;
+  font-weight: 700;
+  color: var(--link);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 月・曜日 ---------- */
+
+.charts {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 32px;
+  margin-top: 1.2em;
+}
+
+.charts figure {
+  margin: 0;
+}
+
+.charts figcaption {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.bars {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+  align-items: end;
+  height: clamp(110px, 24vh, 250px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+}
+
+.bar-fill {
+  display: block;
+  height: var(--h);
+  min-height: 2px;
+  background: currentColor;
+  border-radius: 3px 3px 0 0;
+  opacity: 0.3;
+}
+
+.bar-top .bar-fill {
+  background: var(--link);
+  opacity: 1;
+}
+
+.bar.is-peeked .bar-fill {
+  opacity: 0.6;
+}
+
+.bar-top.is-peeked .bar-fill {
+  opacity: 0.8;
+}
+
+.bar-label {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+/* ---------- 時刻 ---------- */
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: center;
+}
+
+.clock {
+  width: min(100%, 440px);
+  justify-self: center;
+  overflow: visible;
+}
+
+.clock circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: 0.25;
+}
+
+.clock text {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-anchor: middle;
+  fill: currentColor;
+  fill-opacity: 0.6;
+}
+
+.spoke {
+  stroke: currentColor;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-opacity: 0.4;
+}
+
+.spoke-top {
+  stroke: var(--lemon);
+  stroke-opacity: 1;
+}
+
+.spoke.is-peeked {
+  stroke: var(--paper);
+  stroke-opacity: 1;
+}
+
+/* 時間帯ごとの見えない当たりの場所 (slides.ts の clock)。 */
+.hour-hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: pointer;
+}
+
+/* ---------- リンクとタグ ---------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 0.9em;
+  align-items: baseline;
+  margin-top: 1.2em;
+}
+
+/* 札は少しずつ揺らし、寄せる (live.ts) ときは translate を少し遅れて追わせる。揺れに translate を使わないのは、寄せた位置を上書きしてしまうため。 */
+.chip {
+  max-width: 100%;
+  font-size: calc(var(--s) * 1rem);
+  font-weight: 800;
+  color: var(--link);
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+  transition: translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: sway calc(3.4s + var(--i, 0) * 0.23s) ease-in-out calc(var(--i, 0) * -0.61s) infinite alternate;
+}
+
+@keyframes sway {
+  from {
+    rotate: -1.4deg;
+  }
+  to {
+    rotate: 1.4deg;
+  }
+}
+
+@media (width < 720px) {
+  .chip {
+    white-space: normal;
+  }
+}
+
+.chip-br {
+  font-weight: 300;
+  opacity: 0.4;
+}
+
+.chip small {
+  margin-left: 0.3em;
+  font-family: var(--font-mono);
+  font-size: 0.55em;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.chips-small .chip {
+  font-size: calc(var(--s) * 0.82rem);
+}
+
+/* 話題の画面の背景に、ほかの話題の名前を下からゆっくり浮かべる。読む邪魔にならないよう、薄くする。 */
+.slide:has(.drift) .slide-inner {
+  position: static;
+}
+
+.drift {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.drift span {
+  position: absolute;
+  left: var(--x);
+  bottom: -2em;
+  font-size: clamp(0.95rem, 1.7vw, 1.35rem);
+  font-weight: 800;
+  color: var(--link);
+  white-space: nowrap;
+  opacity: 0;
+  translate: -50% 0;
+  animation: rise calc(17s + var(--lane) * 1.9s) linear calc(var(--lane) * -2.7s) infinite;
+}
+
+@keyframes rise {
+  0% {
+    translate: -50% 0;
+    opacity: 0;
+  }
+  12%,
+  80% {
+    opacity: 0.22;
+  }
+  100% {
+    translate: -50% calc(-100dvh - 4em);
+    opacity: 0;
+  }
+}
+
+/* 狭い画面では話題の一覧と重なりやすいので、数を減らして薄くする。 */
+@media (width < 720px) {
+  .drift {
+    opacity: 0.7;
+  }
+
+  .drift span:nth-child(n + 8) {
+    display: none;
+  }
+}
+
+/* ---------- つながり (2-hop の図) ---------- */
+
+#linked .slide-inner {
+  text-align: center;
+}
+
+#linked .remark {
+  margin-inline: auto;
+}
+
+/* 図を画面いっぱいに大きく置く。高さは、上下の文を残した分だけ取る。横長の画面では図も横に長くなる。 */
+.graph {
+  position: relative;
+  width: 100%;
+  height: clamp(240px, calc(100dvh - 340px), 640px);
+  margin: 0 auto;
+}
+
+.graph svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* 図は縦と横で違う倍率で伸びるので、線の太さは伸ばさない。 */
+.edge {
+  stroke: rgb(255 255 255 / 70%);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+/* まわりのページは、題と本文の行が見える小さなページのカードにする。 */
+.node {
+  --node-w: clamp(40px, 5.6vw, 76px);
+  position: absolute;
+  width: var(--node-w);
+  height: calc(var(--node-w) * 0.7);
+  margin: calc(var(--node-w) * -0.35) 0 0 calc(var(--node-w) / -2);
+  background:
+    linear-gradient(rgb(0 0 0 / 55%), rgb(0 0 0 / 55%)) 14% 22% / 62% 9% no-repeat,
+    linear-gradient(rgb(0 0 0 / 16%), rgb(0 0 0 / 16%)) 14% 50% / 72% 7% no-repeat,
+    linear-gradient(rgb(0 0 0 / 16%), rgb(0 0 0 / 16%)) 14% 72% / 48% 7% no-repeat,
+    var(--paper);
+  border-radius: 4px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 18%);
+  animation: bob calc(3.8s + var(--n, 0) * 0.31s) ease-in-out calc(var(--n, 0) * -0.83s) infinite alternate;
+}
+
+/* まわりのページも、止めずにうっすら揺らす。真ん中のページへの線の端はカードの下に隠れる程度の幅にする。 */
+@keyframes bob {
+  from {
+    translate: -2px -4px;
+  }
+  to {
+    translate: 3px 4px;
+  }
+}
+
+/* 名前の分かるまわりのページは、題のところにページ名を薄く出す。本文の行の印は下に寄せる。 */
+.node-named {
+  --node-w: clamp(58px, 7.6vw, 116px);
+  padding: calc(var(--node-w) * 0.06) calc(var(--node-w) * 0.08);
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  background:
+    linear-gradient(rgb(0 0 0 / 14%), rgb(0 0 0 / 14%)) 14% 70% / 70% 6% no-repeat,
+    linear-gradient(rgb(0 0 0 / 14%), rgb(0 0 0 / 14%)) 14% 86% / 46% 6% no-repeat,
+    var(--paper);
+  transition: box-shadow 0.2s;
+}
+
+.node-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: clamp(8px, 0.8vw, 11.5px);
+  font-weight: 800;
+  line-height: 1.25;
+  opacity: 0.6;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.node-named:hover,
+.node-named.is-peeked {
+  box-shadow:
+    0 0 0 2px var(--lemon),
+    0 6px 16px rgb(0 0 0 / 18%);
+}
+
+.graph-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: min(52%, 540px);
+  padding: clamp(14px, 2.2vw, 28px) clamp(18px, 3vw, 40px);
+  color: var(--ink);
+  text-align: center;
+  text-decoration: none;
+  background: var(--paper);
+  border-top: 4px solid var(--lemon);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 22%);
+  translate: -50% -50%;
+}
+
+.graph-title {
+  display: block;
+  font-size: clamp(1.15rem, 3.2vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+#linked .lede {
+  font-size: clamp(1.3rem, 2.8vw, 2.2rem);
+  font-weight: 800;
+}
+
+/* ---------- 読まれたページ ---------- */
+
+/* 一覧を見出しと同じくらい目立たせる。順位の数字を大きく置き、行の文字も大きくする。
+ * .list の決まりより後ろにあっても勝つように、.list.viewed-list と重ねて書く。 */
+@media (width >= 720px) {
+  #viewed .split-wide {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+
+#viewed .headline {
+  font-size: clamp(2.2rem, 5.4vw, 4.6rem);
+}
+
+.viewed-count {
+  font-size: clamp(1.3rem, 2.6vw, 2.1rem);
+  font-weight: 800;
+}
+
+.list.viewed-list {
+  max-width: none;
+  margin: 0 0 0.6em;
+}
+
+.list.viewed-list li {
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0.5em;
+  padding: 0.42em 0;
+  font-size: clamp(1.2rem, 2.7vw, 2.15rem);
+  line-height: 1.25;
+  border-bottom: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.viewed-list .rank {
+  flex: none;
+  width: 0.9em;
+  font-family: var(--font-display);
+  font-size: 1.5em;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.9;
+  opacity: 0.3;
+}
+
+.viewed-list li:first-child .rank {
+  opacity: 0.85;
+}
+
+.list.viewed-list a {
+  flex: 1;
+}
+
+.list.viewed-list span {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: 0.62em;
+  font-weight: 800;
+  opacity: 0.75;
+}
+
+/* 見出しの下線はもとから引いてあるので、置いたところは同じ線を太くして示す。別の下線を重ねると 2 重に見える。 */
+.viewed-list li.is-peeked a {
+  text-decoration: underline;
+}
+
+[data-preview].is-peeked .br-text {
+  background-size: calc(var(--view) * 100%) 0.12em;
+}
+
+/* 長く押したときに、ブラウザのリンクのメニューを出さない。出すと、ページの始めの行が隠れる。 */
+[data-preview] a {
+  -webkit-touch-callout: none;
+}
+
+/* リンクにマウスを置いたときに Cosense が出す見本に似せた、ページの始めの行のカード。 */
+.page-peek {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: min(380px, calc(100vw - 20px));
+  padding: 14px 18px 16px;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity 0.2s ease-out,
+    translate 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.page-peek.is-shown {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.page-peek .card-title {
+  margin: 0 0 0.4em;
+  font-size: 1.1rem;
+}
+
+.page-peek ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  list-style: none;
+}
+
+/* 字下げした行だけに点を打つ。Cosense のページも、字下げの無い行には点が無い。 */
+.page-peek li {
+  position: relative;
+  padding-left: calc(var(--indent) * 1.3em);
+  overflow-wrap: anywhere;
+}
+
+.page-peek li[data-bullet]::before {
+  content: "";
+  position: absolute;
+  top: 0.68em;
+  left: calc((var(--indent) - 1) * 1.3em + 0.45em);
+  width: 5px;
+  height: 5px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.page-peek .pv-link {
+  color: var(--link);
+}
+
+.page-peek-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
+
+/* 見出しと並びを左右に分ける。縦に積むと左の 3 分の 1 だけに寄り、右が空く。 */
+.split-wide {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 64px);
+}
+
+.split-wide .list {
+  margin-top: 0;
+}
+
+/* ---------- 書いた文字 ---------- */
+
+/* 数字 1 つの画面なので、真ん中に置く。左に寄せると右の半分が空く。 */
+#chars .slide-inner {
+  text-align: center;
+}
+
+#chars .stat-row {
+  justify-content: center;
+}
+
+#chars .stat-row li {
+  text-align: left;
+}
+
+/* ---------- 並び ---------- */
+
+.list {
+  display: grid;
+  max-width: 640px;
+  margin: 1em 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.6em 0;
+  font-size: 1.05rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.list a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 800;
+  color: inherit;
+  text-decoration: none;
+}
+
+.list a:hover {
+  text-decoration: underline;
+}
+
+.list span {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+/* ---------- ページのカード ---------- */
+
+.card {
+  padding: 18px 20px;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.card a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card-title {
+  margin: 0 0 0.3em;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.card-sub {
+  margin: 0 0 0.8em;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+/* ---------- 議論 ---------- */
+
+.discuss {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 1em;
+}
+
+.discuss .list {
+  margin-top: 0;
+}
+
+/*
+ * 議論のやり取り。Cosense のページの行のまま、字下げの点と、行の終わりの書いた人のアイコンで見せる。
+ * あなたの行は、左にテロメア (Cosense で、新しく書いた行の印) と同じ色の線を引いて、返信だと分かるようにする。
+ */
+.exchange {
+  display: grid;
+  gap: 0.35em;
+  margin: 0.4em 0 0;
+  padding: 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  list-style: none;
+}
+
+.said {
+  position: relative;
+  padding-left: calc(0.9em + var(--indent) * 1.2em);
+  overflow-wrap: anywhere;
+}
+
+.said::before {
+  content: "";
+  position: absolute;
+  top: 0.68em;
+  left: calc(0.25em + var(--indent) * 1.2em);
+  width: 0.26em;
+  height: 0.26em;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.said-mine::after {
+  content: "";
+  position: absolute;
+  top: 0.15em;
+  bottom: 0.15em;
+  left: -12px;
+  width: 4px;
+  background: var(--mint);
+  border-radius: 2px;
+}
+
+.said .icon {
+  margin-left: 0.3em;
+  vertical-align: -0.32em;
+}
+
+.said .icon-photo {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.said-gap {
+  padding-left: 0.9em;
+  line-height: 0.8;
+  letter-spacing: 0.2em;
+  color: var(--ink-soft);
+}
+
+/* ---------- スクリプト (Cosense のコードブロック) ---------- */
+
+.codes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 1em;
+}
+
+.codeblock {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 1.3vw, 0.95rem);
+  background: rgb(255 255 255 / 6%);
+  border-radius: var(--radius);
+}
+
+.codeblock figcaption {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+  color: var(--code);
+  background: var(--badge);
+  border-radius: 0 0 var(--radius) 0;
+}
+
+.codeblock figcaption small {
+  opacity: 0.7;
+}
+
+.codeblock ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px 14px;
+  list-style: none;
+}
+
+.codeblock li {
+  position: relative;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 3px;
+  transition: background-color 0.2s ease-out;
+}
+
+/* 指やマウスのある行を、エディタの今の行のように明るくする。 */
+.codeblock li.is-current {
+  background: rgb(255 255 255 / 9%);
+}
+
+.code-caret {
+  position: absolute;
+  top: 0.1em;
+  bottom: 0.1em;
+  width: 2px;
+  background: var(--lemon);
+  pointer-events: none;
+  animation: caret 1.06s steps(1) infinite;
+}
+
+.codeblock a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.codeblock a:hover .code-str {
+  text-decoration: underline;
+}
+
+.code-kw {
+  color: var(--badge);
+}
+
+.code-str {
+  color: var(--lemon);
+}
+
+.code-comment {
+  color: rgb(255 255 255 / 50%);
+}
+
+/* ---------- 横の棒 ---------- */
+
+.hbars {
+  display: grid;
+  gap: 12px;
+  margin: 1em 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hbars li {
+  display: grid;
+  grid-template-columns: minmax(0, 13em) 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.hbar-name {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--link);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hbar {
+  height: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 7px;
+}
+
+.hbar-fill {
+  display: block;
+  width: var(--w);
+  height: 100%;
+  background: var(--link);
+  border-radius: 7px;
+}
+
+.hbar-count {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+/* ---------- 記法 ---------- */
+
+.notation {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.n-rows,
+.notation .card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 順位の数字をカードの題の左端にそろえる。 */
+.n-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 記法の表と高さをそろえたカードの中で、上に詰めずに散らす。詰めると下半分が空く。 */
+.indents {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.n-rows li {
+  display: grid;
+  grid-template-columns: 2em minmax(8.5em, auto) 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px dashed #e3e4e7;
+}
+
+.n-rows b {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.n-rank {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 75%;
+  color: var(--ink-soft);
+}
+
+.n-label {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.n-link {
+  color: var(--link);
+}
+
+.n-ext {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.n-code {
+  padding: 0 4px;
+  color: var(--code);
+  background: rgb(0 0 0 / 5%);
+  border-radius: 3px;
+}
+
+.n-block {
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--code);
+  background: var(--badge);
+  border-radius: 3px;
+}
+
+.n-quote {
+  padding-left: 6px;
+  color: var(--ink-soft);
+  border-left: 3px solid #c8c9cd;
+}
+
+.n-math {
+  font-family: "Times New Roman", serif;
+  font-style: italic;
+}
+
+.n-img {
+  display: inline-block;
+  width: 2.4em;
+  height: 1.5em;
+  vertical-align: middle;
+  background: linear-gradient(135deg, var(--badge), var(--lemon));
+  border-radius: 3px;
+}
+
+/* 字下げの深さを、Cosense の箇条書きの点と字下げのまま並べる */
+.indents li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0;
+  padding-left: calc(var(--indent) * 1.2em);
+}
+
+/* 字下げの空きに、段の数を出す。空きの 1 段ごとに細い目盛りを引き、点のすぐ左に数を置く。 */
+.indent-steps {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: calc(var(--indent) * 1.2em);
+  height: 1.3em;
+  padding-right: 0.3em;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.3em;
+  color: var(--ink-soft);
+  text-align: right;
+  background: repeating-linear-gradient(to right, color-mix(in srgb, var(--ink-soft) 30%, transparent) 0 1px, transparent 1px 1.2em) 0 0 / calc((var(--indent) - 1) * 1.2em + 1px) 100% no-repeat;
+  box-sizing: border-box;
+  translate: 0 -50%;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+/* ---------- 一行 ---------- */
+
+.line-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.line-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.line-card .card-foot {
+  margin: auto 0 0;
+  padding-top: 0.8em;
+}
+
+/* 一番長い一行は数百文字のこともある。全部出すと 1 枚の画面に入らないので、6 行で切る。
+ * 上を空けるのは、1 行目を打つカーソルの名前の札が、切り取られずに行の上へはみ出せるようにするため。 */
+.line-card .rendered {
+  max-height: 11.3em;
+  padding-top: 0.8em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 9.3em, transparent 11.3em);
+}
+
+/*
+ * 一行のカードを打つカーソル (motion.ts の typecard)。Cosense で同じページを開いているほかの人のカーソルの形にする。
+ * 縦の線の上の端から右へ、線と同じ色の小さな札に名前を出す。
+ * 札を別の要素にせず、カーソルと同じ疑似要素に描くのは、カーソルが打った文字に付いて動くと、札も一緒に動くようにするため。
+ * 疑似要素の左の縁が線で、上の 1 行ぶんだけに色を敷いて札にする。
+ */
+.peer-caret {
+  --peer: color-mix(in srgb, var(--mint) 78%, var(--ink));
+}
+
+/* 止まっているあいだの点滅 (--beat) は線だけにして、札は出したままにする。 */
+.peer-caret .ch::after {
+  content: var(--peer-name, "");
+  top: -0.95em;
+  bottom: 0.03em;
+  right: auto;
+  left: calc(100% + 0.05em);
+  width: auto;
+  padding: 0 0.4em;
+  font: 700 min(0.6em, 13px)/1.35 var(--font-body);
+  color: #fff;
+  white-space: nowrap;
+  border-left: 2px solid color-mix(in srgb, var(--peer) calc(var(--beat, 1) * 100%), transparent);
+  background: linear-gradient(var(--peer), var(--peer)) 0 0 / 100% 1.35em no-repeat;
+  opacity: var(--caret, 0);
+}
+
+/* 打っているあいだのリンク。] を打つまでは地の文の色で、打つとリンクの色になる (--linked)。括弧は Cosense の編集中と同じく薄く出す。 */
+.peer-caret .rendered :is(a.link, a.hashtag):not(.icon) {
+  color: color-mix(in srgb, var(--link) calc(var(--linked, 1) * 100%), var(--ink));
+}
+
+.link-mark {
+  opacity: 0.5;
+}
+
+.line-card .card-sub a {
+  color: var(--link);
+}
+
+.rendered .page {
+  padding: 0;
+  font-size: clamp(1.02rem, 1.6vw, 1.18rem);
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+
+/* 行の中のアイコンの記法は、Cosense と同じく行の高さの小さな画像にする。画像が無ければ名前の文字だけを出す。
+ * 一緒に書いた人の丸 (.icon) の見た目が付かないように、ここで打ち消す。 */
+.rendered .icon {
+  display: inline;
+  font: inherit;
+  line-height: inherit;
+  color: var(--link);
+  background: none;
+  border-radius: 0;
+}
+
+.rendered img.icon {
+  display: inline-block;
+  width: auto;
+  height: 1.3em;
+  vertical-align: -0.3em;
+}
+
+/* ---------- 人 ---------- */
+
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--paper);
+  background: var(--link);
+  border-radius: 50%;
+}
+
+.icon-photo {
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.icon-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.icon-s {
+  width: 1.4em;
+  height: 1.4em;
+  font-size: 0.85em;
+  vertical-align: -0.3em;
+}
+
+.icon-m {
+  width: 2em;
+  height: 2em;
+}
+
+.icon-l {
+  width: 2.6em;
+  height: 2.6em;
+  font-size: 1.2rem;
+}
+
+/*
+ * 一番多くのページを一緒に書いた人を大きく出し、2 人で一番書き込んだページを Cosense のページ一覧のカードの形で並べる。
+ * ほかに一緒に書いた人は、下に小さく並べる。
+ */
+.partner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+  max-width: 920px;
+  margin: 1.1em auto 0;
+}
+
+.partner-who {
+  display: grid;
+  justify-items: center;
+  gap: 0.7em;
+  text-align: center;
+}
+
+.partner-face {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.partner-face .icon-l {
+  width: clamp(4.6em, 11vw, 7.4em);
+  height: clamp(4.6em, 11vw, 7.4em);
+  font-size: clamp(1.4rem, 3vw, 2.4rem);
+}
+
+.partner-face b {
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 2.6vw, 2rem);
+  font-weight: 800;
+}
+
+.partner-stats {
+  margin: 0;
+}
+
+.partner-page {
+  justify-self: start;
+  width: min(100%, 300px);
+  margin: 0;
+}
+
+.partner-page figcaption {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.page-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  overflow: hidden;
+  color: var(--ink);
+  text-decoration: none;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 12%),
+    0 10px 28px rgb(0 0 0 / 9%);
+}
+
+.page-card-title {
+  margin-bottom: 0.55em;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* 行は 1 行ずつ省略記号で切るため overflow を隠している。そのままだとグリッドの行がカードの高さに合わせて縮み、字の上が欠けるので、行の高さは中身に合わせる。 */
+.page-card-lines {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 3px;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.page-card-line {
+  padding-left: calc(var(--indent) * 1em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-card .n-link {
+  color: var(--link);
+}
+
+.people-more {
+  margin-top: 1.3em;
+  text-align: center;
+}
+
+.people-more .eyebrow {
+  margin-bottom: 0.2em;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 30px;
+  justify-content: center;
+  margin: 0.6em 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  animation: drift calc(5s + var(--i, 0) * 0.8s) ease-in-out calc(var(--i, 0) * -1.3s) infinite alternate;
+}
+
+@keyframes drift {
+  from {
+    translate: -5px -7px;
+  }
+  to {
+    translate: 5px 7px;
+  }
+}
+
+.people .icon-m {
+  width: clamp(2.4em, 5vw, 3.2em);
+  height: clamp(2.4em, 5vw, 3.2em);
+}
+
+.people b {
+  font-size: 0.95rem;
+}
+
+.people li:nth-child(2) .icon {
+  background: var(--code);
+}
+.people li:nth-child(3) .icon {
+  background: var(--mint);
+}
+.people li:nth-child(4) .icon {
+  background: var(--rose);
+}
+.people li:nth-child(5) .icon {
+  background: var(--badge-ink);
+}
+
+.people small {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+/* ---------- まとめ ---------- */
+
+/*
+ * 1 年を、白いカードに書いた Cosense のページの形でまとめる。地は Cosense の青。
+ * 行の左の縦の線はテロメア (Cosense で、行が新しく書かれたことを示す線)。行を打ち始めると出る (--fresh)。
+ */
+.summary {
+  --page-pad: clamp(28px, 3.6vw, 48px);
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(20px, 3vw, 36px) clamp(20px, 3.4vw, 44px) clamp(22px, 3.2vw, 38px) var(--page-pad);
+}
+
+.summary .card-title {
+  position: relative;
+  margin-bottom: 0.5em;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 4.2vw, 3rem);
+  line-height: 1.15;
+}
+
+.summary-lines {
+  display: grid;
+  gap: 0.3em;
+  margin: 0;
+  padding: 0;
+  font-size: clamp(1rem, 2.2vw, 1.55rem);
+  list-style: none;
+}
+
+/* --tab は、字下げする行を打つ前に Tab を押して点を右へ寄せる動き (motion.ts の typeLines)。 */
+.summary-lines li {
+  position: relative;
+  padding-left: calc(1.1em + var(--indent) * var(--tab, 1) * 1.4em);
+}
+
+.summary-lines li::before {
+  content: "";
+  position: absolute;
+  top: 0.68em;
+  left: calc(0.3em + var(--indent) * var(--tab, 1) * 1.4em);
+  width: 0.26em;
+  height: 0.26em;
+  background: var(--ink);
+  border-radius: 50%;
+  opacity: var(--fresh, 1);
+}
+
+.summary .card-title::after,
+.summary-lines li::after {
+  content: "";
+  position: absolute;
+  top: 0.12em;
+  bottom: 0.08em;
+  left: calc(-1 * var(--page-pad) + 10px);
+  width: 4px;
+  background: var(--mint);
+  border-radius: 2px;
+  opacity: calc(var(--fresh, 1) * 0.85);
+}
+
+
+/* ---------- 画像で保存 ---------- */
+
+/*
+ * 保存する画像と同じ中身を、画面いっぱいの青の上に並べる。中身はほかの画面と同じく真ん中の幅に収める。
+ * うっすら白い四角は画像の地と同じもので、画面ではゆっくり漂わせる。
+ */
+#share .slide-inner {
+  position: static;
+}
+
+.share-shapes {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.share-shapes i {
+  position: absolute;
+  width: clamp(160px, 30vmin, 360px);
+  aspect-ratio: 1;
+  background: rgb(255 255 255 / 9%);
+  border-radius: 14px;
+  rotate: var(--r);
+  animation: wander var(--t) ease-in-out var(--d) infinite alternate;
+}
+
+.share-shapes i:nth-child(1) {
+  left: -7%;
+  top: 66%;
+  --r: -8deg;
+  --t: 21s;
+  --d: -4s;
+  --dx: 5vw;
+  --dy: -6vh;
+}
+.share-shapes i:nth-child(2) {
+  left: 84%;
+  top: -9%;
+  --r: 7deg;
+  --t: 25s;
+  --d: -11s;
+  --dx: -4vw;
+  --dy: 7vh;
+}
+.share-shapes i:nth-child(3) {
+  left: 78%;
+  top: 74%;
+  --r: -5deg;
+  --t: 19s;
+  --d: -7s;
+  --dx: -6vw;
+  --dy: -4vh;
+}
+.share-shapes i:nth-child(4) {
+  left: 30%;
+  top: -16%;
+  --r: 4deg;
+  --t: 27s;
+  --d: -15s;
+  --dx: 6vw;
+  --dy: 5vh;
+}
+.share-shapes i:nth-child(5) {
+  left: 42%;
+  top: 82%;
+  --r: 12deg;
+  --t: 23s;
+  --d: -2s;
+  --dx: -5vw;
+  --dy: -5vh;
+}
+
+@keyframes wander {
+  to {
+    translate: var(--dx) var(--dy);
+    rotate: calc(var(--r) + 9deg);
+  }
+}
+
+.share-board {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  grid-template-areas:
+    "brand tag"
+    "hero stats";
+  gap: clamp(20px, 3.4vw, 44px) clamp(24px, 4vw, 60px);
+  align-items: center;
+}
+
+.share-brand {
+  grid-area: brand;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(0.85rem, 1.4vw, 1.1rem);
+  color: rgb(255 255 255 / 85%);
+}
+
+.share-tag {
+  grid-area: tag;
+  justify-self: end;
+  margin: 0;
+  font-size: clamp(0.95rem, 1.6vw, 1.25rem);
+  font-weight: 800;
+  color: var(--lemon);
+}
+
+.share-left {
+  grid-area: hero;
+}
+
+/* 選ぶところで入れた名前と、話題・ページ・プロジェクトの名前。保存する画像と同じく、年の下に置く。 */
+.share-person {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0.7em 0 0;
+  font-size: clamp(1rem, 1.9vw, 1.5rem);
+  font-weight: 800;
+}
+
+.share-titles {
+  display: grid;
+  gap: 0.55em;
+  margin: 1em 0 0;
+}
+
+.share-titles dt {
+  font-size: clamp(0.75rem, 1.1vw, 0.95rem);
+  font-weight: 700;
+  color: rgb(255 255 255 / 75%);
+}
+
+.share-titles dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: clamp(1rem, 1.7vw, 1.35rem);
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* display を指定しているので、hidden 属性だけでは隠れない。 */
+.share-person[hidden],
+.share-titles[hidden] {
+  display: none;
+}
+
+.share-person:not([hidden]),
+.share-titles:not([hidden]) {
+  animation: share-in 0.4s ease-out;
+}
+
+@keyframes share-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+.share-year {
+  margin: 0 0 0.12em;
+  font-family: var(--font-display);
+  font-size: clamp(4.6rem, 12vw, 10rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.share-br {
+  display: inline-block;
+  color: var(--lemon);
+  font-weight: 300;
+}
+
+/* 表紙の年と同じく、打った年は括弧が付くとリンクの色 (この画面では黄色) になり、カーソルが消えると白に戻る。 */
+.share-text {
+  --linked: 0;
+  --type-caret: var(--lemon);
+  position: relative;
+  isolation: isolate;
+  color: color-mix(in srgb, var(--lemon) calc(var(--linked) * 100%), var(--paper));
+}
+
+.share-sel {
+  position: absolute;
+  inset: 0.1em -0.02em 0.04em;
+  z-index: -1;
+  background: rgb(255 228 92 / 30%);
+  opacity: var(--sel-on, 0);
+  transform: scaleX(var(--sel, 0));
+  transform-origin: 100% 50%;
+}
+
+.share-caret {
+  display: inline-block;
+  width: max(3px, 0.04em);
+  height: 0.7em;
+  margin: 0 calc(-0.04em - max(3px, 0.04em)) 0 0.04em;
+  vertical-align: 0.02em;
+  background: var(--lemon);
+  opacity: var(--blink, 0);
+}
+
+.share-caption {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.5vw, 2rem);
+  font-weight: 800;
+  word-break: auto-phrase;
+}
+
+.share-stats {
+  grid-area: stats;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 1.3vw, 14px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 画像の数字のカードと同じ並びと色。上の色の帯は、画像の帯と同じ順に変える。 */
+.share-stat {
+  display: grid;
+  gap: 0.25em;
+  padding: clamp(10px, 1.4vw, 16px) clamp(12px, 1.7vw, 20px);
+  color: var(--ink);
+  background: var(--paper);
+  border-top: 6px solid var(--stat-accent, var(--lemon));
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.share-stat:nth-child(8n + 2) {
+  --stat-accent: var(--badge-ink);
+}
+.share-stat:nth-child(8n + 3),
+.share-stat:nth-child(8n + 8) {
+  --stat-accent: var(--mint);
+}
+.share-stat:nth-child(8n + 4) {
+  --stat-accent: var(--rose);
+}
+.share-stat:nth-child(8n + 5) {
+  --stat-accent: var(--code);
+}
+.share-stat:nth-child(8n + 6) {
+  --stat-accent: var(--link);
+}
+
+.share-stat small {
+  font-size: clamp(0.72rem, 1.1vw, 0.92rem);
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.share-stat b {
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 3.3vw, 2.8rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.share-stat b span {
+  margin-left: 0.2em;
+  font-family: var(--font-body);
+  font-size: 0.42em;
+  font-weight: 700;
+  font-stretch: normal;
+  color: var(--link);
+}
+
+/* 選ぶところを開いたときに出す、保存する画像の見本。縦の画像は、選ぶところが画面からあふれないよう高さで抑える。 */
+.share-preview {
+  display: grid;
+  place-items: center;
+  margin: 12px 0 6px;
+}
+
+.share-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+}
+
+.share-panel[data-format="portrait"] .share-preview canvas {
+  width: auto;
+  max-width: 100%;
+  height: min(36dvh, 320px);
+}
+
+/* 右下の端は、画面を送るボタンの上に空けておく。 */
+.share-panel {
+  position: absolute;
+  right: clamp(12px, 2vw, 28px);
+  bottom: 70px;
+  z-index: 3;
+  width: min(372px, calc(100% - 24px));
+  max-height: calc(100dvh - 150px);
+  overflow: auto;
+  padding: 16px 18px 14px;
+  text-align: left;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 35%);
+}
+
+.share-panel > summary {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 1.15rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.share-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.share-panel > summary::after {
+  content: "";
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: translateY(-0.15em) rotate(45deg);
+}
+
+.share-panel:not([open]) > summary::after {
+  transform: translateY(0.15em) rotate(-135deg);
+}
+
+.share-lines {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 0.95rem;
+  list-style: none;
+}
+
+/* まとめの画面と同じく、行の頭に点を打つ。字下げした行では、点の代わりに選ぶボタンを置く。 */
+.share-lines > li:not(.share-group) {
+  position: relative;
+  padding-left: 1.2em;
+  font-weight: 700;
+}
+
+.share-lines > li:not(.share-group)::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 0.35em;
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.share-group {
+  padding-left: 1.5em;
+}
+
+.choice {
+  display: flex;
+  gap: 0.55em;
+  align-items: baseline;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.choice input {
+  accent-color: var(--link);
+  transform: translateY(1px);
+}
+
+.choice small {
+  opacity: 0.65;
+}
+
+.share-hint {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  opacity: 0.7;
+  word-break: auto-phrase;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.share-panel .button {
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--ink);
+}
+
+.share-panel .button:hover {
+  background: rgb(0 0 0 / 6%);
+}
+
+.share-panel .button-primary:hover {
+  background: #fff07f;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 800;
+  color: var(--paper);
+  text-decoration: none;
+  background: transparent;
+  border: 2px solid currentcolor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+.button-primary {
+  color: var(--ink);
+  background: var(--lemon);
+  border-color: var(--lemon);
+}
+
+.button-primary:hover {
+  background: #fff07f;
+}
+
+.button[hidden] {
+  display: none;
+}
+
+.outro {
+  display: flex;
+  gap: 24px;
+  margin: 22px 0 0;
+}
+
+.outro a {
+  font-weight: 800;
+  color: inherit;
+}
+
+.share-panel .outro {
+  margin-top: 12px;
+}
+
+.share-panel .outro a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+/* ---------- 画面の上と隅 ---------- */
+
+.progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  gap: 3px;
+  padding: 8px 10px;
+  pointer-events: none;
+  mix-blend-mode: difference;
+}
+
+.progress i {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 30%);
+  border-radius: 2px;
+}
+
+.progress i::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.progress i.is-done::after,
+.progress i.is-current::after {
+  transform: scaleX(1);
+}
+
+.demo-badge {
+  position: fixed;
+  top: 18px;
+  right: 12px;
+  z-index: 10;
+  margin: 0;
+  padding: 3px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink);
+  background: var(--lemon);
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.pager {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px;
+  color: var(--paper);
+  background: rgb(31 35 40 / 72%);
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+}
+
+.pager-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font: inherit;
+  font-weight: 800;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.pager-button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 14%);
+}
+
+.pager-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.pager-count {
+  min-width: 4.2em;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+/* 指で操作する端末では、払う・押すで進めるので、ボタンを出さずに画面を広く使う。 */
+@media (hover: none) and (pointer: coarse) {
+  .pager {
+    display: none;
+  }
+}
+
+.music {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: 10;
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--paper);
+  background: var(--ink);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.fatal {
+  padding: 2em;
+  font-family: var(--font-mono);
+}
+
+/* ---------- 切り替えで運ぶ影 (handoff.ts) ---------- */
+
+.handoff {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 親の class (.list など) を付けた影も、置いた位置からずれないように、余白と幅の上限を外す。 */
+.handoff > .ghost {
+  position: fixed;
+  max-width: none;
+  margin: 0;
+}
+
+.handoff > .ghost-copy {
+  background: transparent;
+}
+
+.ghost-glyph {
+  line-height: 1;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+
+.ghost-fill {
+  position: absolute;
+  inset: 0;
+}
+
+/* 見えていない画面の中では動かさない。 */
+.slide:not(.is-active) :is(.flow-row, .chip, .people li, .float-tile, .node, .share-shapes i) {
+  animation-play-state: paused;
+}
+
+/* ---------- 狭い画面 ---------- */
+
+@media (width < 720px) {
+  /* .slide を付けて強くしておく。.list li などの display に負けると、隠したはずの行が出て画面からあふれる。 */
+  .slide .extra {
+    display: none;
+  }
+
+  .partner {
+    gap: 18px;
+  }
+
+  .partner-page {
+    justify-self: center;
+    width: min(100%, 260px);
+  }
+
+  .page-card {
+    max-height: 150px;
+  }
+
+  .people {
+    gap: 12px 18px;
+  }
+
+  .charts,
+  .split,
+  .discuss,
+  .partner,
+  .codes,
+  .notation {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 狭い画面では、縦の画像と同じく、年・数字・ハッシュタグを上から順に積む。選ぶところは下の端いっぱいに出す。 */
+  .share-board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "brand"
+      "hero"
+      "stats"
+      "titles"
+      "tag";
+    gap: 14px;
+    text-align: center;
+  }
+
+  /* 縦の画像と同じく、話題・ページ・プロジェクトの名前は数字の下に置く。 */
+  .share-left {
+    display: contents;
+  }
+
+  .share-hero {
+    grid-area: hero;
+  }
+
+  .share-titles {
+    grid-area: titles;
+    margin: 0;
+  }
+
+  .share-person {
+    justify-content: center;
+  }
+
+  .share-tag {
+    justify-self: center;
+  }
+
+  .share-year {
+    font-size: clamp(4rem, 24vw, 6.4rem);
+  }
+
+  .share-panel[data-format="portrait"] .share-preview canvas {
+    height: 30dvh;
+  }
+
+  .share-panel {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+    max-height: 56dvh;
+  }
+
+  .button {
+    flex: 1 1 auto;
+  }
+
+  .clock {
+    width: min(100%, 300px);
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile-link {
+    aspect-ratio: 5 / 4;
+  }
+
+  .hbars li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .hbars .hbar-name {
+    grid-column: 1 / -1;
+  }
+
+  .cal-cells {
+    gap: 2px;
+  }
+
+  /* 順位の列を足した分、記法の説明が 2 行に折れないよう、列のあいだを詰める。 */
+  .n-rows li {
+    grid-template-columns: 1.6em minmax(6.5em, auto) 1fr auto;
+    gap: 8px;
+  }
+
+  /* 狭い画面では流す行を減らす。多いと、数字のまわりが文字で埋まって読みにくい。 */
+  .flow-row:nth-child(n + 6) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint span,
+  .float-tile,
+  .flow-row,
+  .chip,
+  .people li,
+  .node,
+  .share-shapes i,
+  .share-person,
+  .share-titles {
+    animation: none;
+  }
+
+  .tile-link,
+  .chip,
+  .peek {
+    transition: none;
+  }
+
+  .drift {
+    display: none;
+  }
+}
